@@ -1013,7 +1013,7 @@ plot_specs <- list(
   }
 
 
-  if(verbose) message("\n  ✓ Model fitted successfully. Check 'summary()' for evaluation metrics.\n")
+  if(verbose) message("\n  \u2713 Model fitted successfully. Check 'summary()' for evaluation metrics.\n")
 
   return(sabina)
 

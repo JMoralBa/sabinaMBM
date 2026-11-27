@@ -310,15 +310,15 @@ plot.jmbm.inlabru <- function(x,
     "Suitability")
 
   legend_eta <- function(ln) switch(ln,
-    "mean"="Linear predictor (η)",
-    "median"="Median η",
-    "q0.5"="Median η",
-    "sd"="Uncertainty of η (SD)",
-    "q0.025"="Lower 95% quantile of η",
-    "q0.975"="Upper 95% quantile of η",
-    "sd.mc_std_err"="MC SE of SD (η)",
-    "mean.mc_std_err"="MC SE of mean (η)",
-    "Linear predictor (η)")
+    "mean"="Linear predictor (\u03b7)",
+    "median"="Median \u03b7",
+    "q0.5"="Median \u03b7",
+    "sd"="Uncertainty of \u03b7 (SD)",
+    "q0.025"="Lower 95% quantile of \u03b7",
+    "q0.975"="Upper 95% quantile of \u03b7",
+    "sd.mc_std_err"="MC SE of SD (\u03b7)",
+    "mean.mc_std_err"="MC SE of mean (\u03b7)",
+    "Linear predictor (\u03b7)")
 
   auto_legend <- if(scope_label %in% c("Sre field", "Sshared field")) {
     legend_eta(ln)

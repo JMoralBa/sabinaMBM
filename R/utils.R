@@ -16,10 +16,10 @@ utils::globalVariables(c(
 #' Logs
 #' @noRd
 .info <- function(msg, verbose = TRUE) if(verbose) message("\u2139 ", msg)
-.check <- function(msg, verbose = TRUE) if(verbose) message("  ✓ ", msg)
+.check <- function(msg, verbose = TRUE) if(verbose) message("  \u2713 ", msg)
 .item <- function(msg, verbose = TRUE) if(verbose) message("    - ", msg)
-.warn <- function(msg, verbose = TRUE) warning("⚠️  ", msg, call. = FALSE)
-.stop <- function(msg, verbose = TRUE) stop("❌ ", msg, call. = FALSE)
+.warn <- function(msg, verbose = TRUE) warning("\u26a0\ufe0f  ", msg, call. = FALSE)
+.stop <- function(msg, verbose = TRUE) stop("\u274c ", msg, call. = FALSE)
 
 
 # -----------------------------
@@ -391,7 +391,7 @@ utils::globalVariables(c(
       if(abs(skew) > 1) {
         .warn(paste0("Bayesian feedback: global posterior for '", label,
                      "' has skewness = ", round(skew, 2),
-                     " — moment matching (mean/sd) may be a poor approximation.",
+                     " \u2014 moment matching (mean/sd) may be a poor approximation.",
                      " Consider using `coupling.intercept = 'ordered_hierarchical'` instead."))
       }
     }
@@ -650,8 +650,8 @@ utils::globalVariables(c(
 #' format mean, sd and 95% CI strings
 #' @noRd
 .mean_sd_str <- function(df) {
-  if(is.null(df) || nrow(df) == 0) return("—")
-  paste0(round(df$mean[1], 5), " ± ", round(df$sd[1], 5), " (", 
+  if(is.null(df) || nrow(df) == 0) return("\u2014")
+  paste0(round(df$mean[1], 5), " \u00b1 ", round(df$sd[1], 5), " (", 
          round(df$`0.025quant`[1], 5), ", ", round(df$`0.975quant`[1], 5), ")")
 }
 
@@ -686,7 +686,7 @@ utils::globalVariables(c(
   marginals <- fit$marginals.hyperpar
 
   ci_ratio <- function(param) {
-    if(!param %in% rownames(hyper)) return("—")
+    if(!param %in% rownames(hyper)) return("\u2014")
     ciw <- hyper[param, "0.975quant"] - hyper[param, "0.025quant"]
     med <- hyper[param, "0.5quant"]
     if(!is.finite(ciw) || !is.finite(med) || med == 0) return(NA_real_)
@@ -694,25 +694,25 @@ utils::globalVariables(c(
   }
 
   # hyperparameters spde
-  range_res_mean <- if(has_Sre) hyper["Range for Sre", "mean"] else "—"
-  sigma_res_mean <- if(has_Sre) hyper["Stdev for Sre", "mean"] else "—"
-  range_lat_mean <- if(has_Sshared) hyper["Range for Sshared", "mean"] else "—"
-  sigma_lat_mean <- if(has_Sshared) hyper["Stdev for Sshared", "mean"] else "—"
-  range_res_sd <- if(has_Sre) hyper["Range for Sre", "sd"] else "—"
-  sigma_res_sd <- if(has_Sre) hyper["Stdev for Sre", "sd"] else "—"
-  range_lat_sd <- if(has_Sshared) hyper["Range for Sshared", "sd"] else "—"
-  sigma_lat_sd <- if(has_Sshared) hyper["Stdev for Sshared", "sd"] else "—"
+  range_res_mean <- if(has_Sre) hyper["Range for Sre", "mean"] else "\u2014"
+  sigma_res_mean <- if(has_Sre) hyper["Stdev for Sre", "mean"] else "\u2014"
+  range_lat_mean <- if(has_Sshared) hyper["Range for Sshared", "mean"] else "\u2014"
+  sigma_lat_mean <- if(has_Sshared) hyper["Stdev for Sshared", "mean"] else "\u2014"
+  range_res_sd <- if(has_Sre) hyper["Range for Sre", "sd"] else "\u2014"
+  sigma_res_sd <- if(has_Sre) hyper["Stdev for Sre", "sd"] else "\u2014"
+  range_lat_sd <- if(has_Sshared) hyper["Range for Sshared", "sd"] else "\u2014"
+  sigma_lat_sd <- if(has_Sshared) hyper["Stdev for Sshared", "sd"] else "\u2014"
 
-  range_res <- if(has_Sre) paste0(round(range_res_mean, 2), " ± ", round(range_res_sd, 2)) else "—"
-  sigma_res <- if(has_Sre) paste0(round(sigma_res_mean, 2), " ± ", round(sigma_res_sd, 2)) else "—"
-  range_lat <- if(has_Sshared && is.finite(range_lat_mean)) paste0(round(range_lat_mean, 2), " ± ", round(range_lat_sd, 2)) else "—"
-  sigma_lat <- if(has_Sshared && is.finite(sigma_lat_mean)) paste0(round(sigma_lat_mean, 2), " ± ", round(sigma_lat_sd, 2)) else "—"
+  range_res <- if(has_Sre) paste0(round(range_res_mean, 2), " \u00b1 ", round(range_res_sd, 2)) else "\u2014"
+  sigma_res <- if(has_Sre) paste0(round(sigma_res_mean, 2), " \u00b1 ", round(sigma_res_sd, 2)) else "\u2014"
+  range_lat <- if(has_Sshared && is.finite(range_lat_mean)) paste0(round(range_lat_mean, 2), " \u00b1 ", round(range_lat_sd, 2)) else "\u2014"
+  sigma_lat <- if(has_Sshared && is.finite(sigma_lat_mean)) paste0(round(sigma_lat_mean, 2), " \u00b1 ", round(sigma_lat_sd, 2)) else "\u2014"
   format_hyper <- function(param) {
-    if(!param %in% rownames(hyper)) return("—")
-      paste0(round(hyper[param, "mean"], 2), " ± ", round(hyper[param, "sd"], 2))
+    if(!param %in% rownames(hyper)) return("\u2014")
+      paste0(round(hyper[param, "mean"], 2), " \u00b1 ", round(hyper[param, "sd"], 2))
     }
-  prec_IGlobal <- if("Precision for IGlobal" %in% rownames(hyper)) format_hyper("Precision for IGlobal") else "—"
-  beta_IRegional <- if("Beta for IRegional" %in% rownames(hyper)) format_hyper("Beta for IRegional") else "—"
+  prec_IGlobal <- if("Precision for IGlobal" %in% rownames(hyper)) format_hyper("Precision for IGlobal") else "\u2014"
+  beta_IRegional <- if("Beta for IRegional" %in% rownames(hyper)) format_hyper("Beta for IRegional") else "\u2014"
   beta_pred_oh <- if(!is.null(hyper)) {
     oh_rows <- rownames(hyper)[grepl("^Beta for .+RE_oh$", rownames(hyper))]
     if(length(oh_rows) > 0) {
@@ -728,7 +728,7 @@ utils::globalVariables(c(
   prec_pred_rs <- if(length(rs_delta_names) > 0 && !is.null(hyper)) {
     stats::setNames(lapply(rs_delta_names, function(nm) {
       hp_name <- paste0("Precision for ", nm)
-      if(hp_name %in% rownames(hyper)) format_hyper(hp_name) else "—"
+      if(hp_name %in% rownames(hyper)) format_hyper(hp_name) else "\u2014"
     }), rs_delta_names)
   } else NULL
 
@@ -753,8 +753,8 @@ utils::globalVariables(c(
     auc_full <- suppressMessages(as.numeric(pROC::auc(y_obs, y_pred)))
     tjur_r2  <- mean(y_pred[y_obs == 1L], na.rm = TRUE) - mean(y_pred[y_obs == 0L], na.rm = TRUE)
   } else {
-    auc_full <- "—"
-    tjur_r2  <- "—"
+    auc_full <- "\u2014"
+    tjur_r2  <- "\u2014"
   }
 
   # Brier, pred correlation, RMSE, Brier Skill Score
@@ -770,9 +770,9 @@ utils::globalVariables(c(
   if(!is.null(pit_vals)) {
     pit_reg <- pit_vals[idx_reg]
     pit_reg <- pit_reg[is.finite(pit_reg)]
-    ks_pit <- if(length(pit_reg) > 3) suppressWarnings(ks.test(pit_reg, "punif")$p.value) else "—"
+    ks_pit <- if(length(pit_reg) > 3) suppressWarnings(ks.test(pit_reg, "punif")$p.value) else "\u2014"
   } else {
-    ks_pit <- "—"
+    ks_pit <- "\u2014"
   }
 
   # Moran's I residual autocorrelation
@@ -798,10 +798,10 @@ utils::globalVariables(c(
   }
 
   # calibration & coverage (disabled: only binomial supported)
-  cal_slope <- "—"
-  ks_pit <- "—"
-  cov50 <- "—"
-  cov95 <- "—"
+  cal_slope <- "\u2014"
+  ks_pit <- "\u2014"
+  cov50 <- "\u2014"
+  cov95 <- "\u2014"
 
   # CI/median ratios
   ci_ratios <- c(range_Sre = ci_ratio("Range for Sre"),
@@ -831,14 +831,14 @@ utils::globalVariables(c(
   # variance and range ratios
   # sigma Sshared mean / sigma Sre mean > 1.5 --> Sshared field dominates
   sigma_ratio <- if(has_Sre && has_Sshared && is.finite(sigma_lat_mean) && is.finite(sigma_res_mean) && sigma_res_mean > 0)
-    sigma_lat_mean / sigma_res_mean else "—"
+    sigma_lat_mean / sigma_res_mean else "\u2014"
   # 0.5 < range_Sshared / range_Sre < 2 --> poor scale separation
   range_ratio <- if(has_Sre && has_Sshared && is.finite(range_lat_mean) && is.finite(range_res_mean) && range_res_mean > 0)
-    range_lat_mean / range_res_mean else "—"
+    range_lat_mean / range_res_mean else "\u2014"
 
-  var_explained_Sre <- "—"
+  var_explained_Sre <- "\u2014"
   ssi <- NA_real_
-  r2_fields <- "—"
+  r2_fields <- "\u2014"
 
   if(has_Sre && has_Sshared) {
     
@@ -868,7 +868,7 @@ utils::globalVariables(c(
 
   # correlation Sre–Sshared fields
   # r > 0.7 00> high correlation
-  field_correlation <- "—"
+  field_correlation <- "\u2014"
   if(has_Sre && has_Sshared) {
     f_sp <- fit$summary.random$Sre$mean
     f_lat <- fit$summary.random$Sshared$mean
@@ -881,9 +881,9 @@ utils::globalVariables(c(
   if(has_Sre && has_Sshared && is.finite(range_ratio) && range_ratio > 0.5 && range_ratio < 3) {
     .warn(paste0(
       "Insufficient Sre scale separation: Sshared/Sre range ratio = ",round(range_ratio, 2), ").\n",
-      "   Scales are overlapping (ideal: ratio > 3–5).\n",
-      "   Recommended actions: (1) Tighten regional.pcprior.range[1] (e.g., 2 → 1.5),\n",
-      "   (2) Increase shared.pcprior.range[1] (e.g., 50 → 100),\n",
+      "   Scales are overlapping (ideal: ratio > 3\u20135).\n",
+      "   Recommended actions: (1) Tighten regional.pcprior.range[1] (e.g., 2 \u2192 1.5),\n",
+      "   (2) Increase shared.pcprior.range[1] (e.g., 50 \u2192 100),\n",
       "   (3) Run prior sensitivity analysis,\n",
       "   (4) Evaluate if study domain truly supports two scales.\n"
     ))
@@ -914,7 +914,7 @@ utils::globalVariables(c(
   # residual autocorrelation
   if(is.finite(moran_I) && moran_I > 0.10) {
     .warn(paste0(
-      "Residual spatial autocorrelation detected (Moran's I ≈ ", round(moran_I, 2), ").\n",
+      "Residual spatial autocorrelation detected (Moran's I \u2248 ", round(moran_I, 2), ").\n",
       "   Model missing local spatial structure.\n",
       "   Recommended: add a local SPDE component, refine mesh resolucion (smaller max.edges), or include missing covariates."
     ))
@@ -937,7 +937,7 @@ utils::globalVariables(c(
       if(perc_failures > 1) {  # 1% threshold  (Held et al. 2010)
         .warn(paste0(
           "CPO failures detected (", round(perc_failures, 2), "% of observations).\n",
-          "   Model severely struggles to predict these points (CPO ≈ 0).\n",
+          "   Model severely struggles to predict these points (CPO \u2248 0).\n",
           "   Recommended: check for outliers or review model specification/priors."
         ))
       }
@@ -1000,7 +1000,7 @@ utils::globalVariables(c(
   res_mean <- mean(rs, na.rm = TRUE)
   df_r <- data.frame(resid = rs)
   center_label <- if(ordered_hierarchical) {
-    paste0("Mean residual (≈ ", round(res_mean, 3), ")")
+    paste0("Mean residual (\u2248 ", round(res_mean, 3), ")")
   } else {
     "Model mean = 0"
   }
@@ -1189,15 +1189,15 @@ utils::globalVariables(c(
 .jmbm_generate_summary <- function(fit, species, fam, lnk, coupling.intercept, coupling.covariates, diag_block, cv_res=NULL, vg=NULL, vr=NULL, scale_params=NULL, scale_params_glo=NULL, scale_params_reg=NULL, has_spatial=FALSE) {
   
   fmt_val <- function(x, digits = 3) {
-    if(is.null(x) || length(x) == 0) return("—")
+    if(is.null(x) || length(x) == 0) return("\u2014")
     if(is.character(x)) return(x)
-    if(!is.finite(x)) return("—")
+    if(!is.finite(x)) return("\u2014")
     round(x, digits)
   }
 
   fmt_pm <- function(mean, sd, digits = 3) {
     if(!is.finite(mean) || !is.finite(sd)) return(NULL)
-    paste0(round(mean, digits), " ± ", round(sd, digits))
+    paste0(round(mean, digits), " \u00b1 ", round(sd, digits))
   }
 
   has_Sre <- "Sre" %in% names(fit$summary.random)
@@ -1226,7 +1226,7 @@ utils::globalVariables(c(
               "Coupling (Intercept):", "Coupling (Covariates):"),
     Value = c(species_name,
               model_type,
-              paste0(fam, " | ", ifelse(is.null(lnk), "—", lnk)),
+              paste0(fam, " | ", ifelse(is.null(lnk), "\u2014", lnk)),
               cp_int,
               cp_pred),
     stringsAsFactors = FALSE
@@ -1257,8 +1257,8 @@ utils::globalVariables(c(
   if(has_Sre) {
     params <- c(
       params,
-      "Sre field: Range (posterior mean ± SD)",
-      "Sre field: Sigma (posterior mean ± SD)"
+      "Sre field: Range (posterior mean \u00b1 SD)",
+      "Sre field: Sigma (posterior mean \u00b1 SD)"
     )
     values <- c(
       values,
@@ -1269,8 +1269,8 @@ utils::globalVariables(c(
   if(has_Sshared) {
     params <- c(
       params,
-      "Sshared field: Range (posterior mean ± SD)",
-      "Sshared field: Sigma (posterior mean ± SD)"
+      "Sshared field: Range (posterior mean \u00b1 SD)",
+      "Sshared field: Sigma (posterior mean \u00b1 SD)"
     )
     values <- c(
       values,
@@ -1278,7 +1278,7 @@ utils::globalVariables(c(
       hyp_block$sigma_lat
     )
   }
-  params <- c(params, "Precision for IGlobal (mean ± SD)")
+  params <- c(params, "Precision for IGlobal (mean \u00b1 SD)")
   values <- c(values, hyp_block$prec_IGlobal)
 
   tbl_hyper <- data.frame(
@@ -1291,35 +1291,35 @@ utils::globalVariables(c(
   int_block <- diag_block$intercepts
   rows <- list()
   if(!is.null(int_block$iGlobal)) {
-    rows[["IGlobal (mean ± SD, CI95%)"]] <- int_block$iGlobal
+    rows[["IGlobal (mean \u00b1 SD, CI95%)"]] <- int_block$iGlobal
   }
   # IRegional always exists
   if(!is.null(int_block$iRegional)) {
     if(!is.null(coupling.intercept) && coupling.intercept == "ordered_hierarchical") {
-      rows[["IRegional (copy from IGlobal, mean ± SD, CI95%)"]] <- int_block$iRegional
+      rows[["IRegional (copy from IGlobal, mean \u00b1 SD, CI95%)"]] <- int_block$iRegional
     } else {
-      rows[["IRegional (mean ± SD, CI95%)"]] <- int_block$iRegional
+      rows[["IRegional (mean \u00b1 SD, CI95%)"]] <- int_block$iRegional
     }
   }
   # copy_beta intercept: only exists when coupling.intercept = "ordered_hierarchical"
-  if(!is.null(int_block$copy_beta) && int_block$copy_beta != "—") {
-    rows[["Copy β (IGlobal -> IRegional) (mean ± SD)"]] <- int_block$copy_beta
+  if(!is.null(int_block$copy_beta) && int_block$copy_beta != "\u2014") {
+    rows[["Copy \u03b2 (IGlobal -> IRegional) (mean \u00b1 SD)"]] <- int_block$copy_beta
   }
   # copy_beta predictors: one per variable with ordered_hierarchical coupling
   if(!is.null(int_block$copy_beta_predictors)) {
     for(nm in names(int_block$copy_beta_predictors)) {
       var_name <- sub("^Beta for (.+)RE_oh$", "\\1", nm)
-      rows[[paste0("Copy β (", var_name, "GL -> ", var_name, "RE_oh) (mean ± SD)")]] <- int_block$copy_beta_predictors[[nm]]
+      rows[[paste0("Copy \u03b2 (", var_name, "GL -> ", var_name, "RE_oh) (mean \u00b1 SD)")]] <- int_block$copy_beta_predictors[[nm]]
     }
   }
   #nested_shrinkage predictors: delta_RE (regional deviation from the shared beta_GL) plus its estimated precision, one pair per variable.
   if(!is.null(int_block$nested_shrinkage_delta)) {
     for(nm in names(int_block$nested_shrinkage_delta)) {
       var_name <- sub("_delta$", "", nm)
-      rows[[paste0("Random slope δ (", var_name, "RE deviation from ", var_name, "GL, mean ± SD, CI95%)")]] <- int_block$nested_shrinkage_delta[[nm]]
+      rows[[paste0("Random slope \u03b4 (", var_name, "RE deviation from ", var_name, "GL, mean \u00b1 SD, CI95%)")]] <- int_block$nested_shrinkage_delta[[nm]]
       prec_val <- int_block$nested_shrinkage_delta_precision[[nm]]
-      if(!is.null(prec_val) && prec_val != "—") {
-        rows[[paste0("Random slope δ precision (", var_name, ", mean ± SD)")]] <- prec_val
+      if(!is.null(prec_val) && prec_val != "\u2014") {
+        rows[[paste0("Random slope \u03b4 precision (", var_name, ", mean \u00b1 SD)")]] <- prec_val
       }
     }
   }
@@ -1342,7 +1342,7 @@ utils::globalVariables(c(
       if(v %in% c(vg, vr)) {
         .resolve_coupling_predictor(v, coupling.covariates, vg, vr)
       } else {
-        "—"
+        "\u2014"
       }
     }, character(1))
     
@@ -1385,10 +1385,10 @@ utils::globalVariables(c(
       "Max CI/median ratio (hyperparameters)",
       "Scale-separation ratio (range_Sshared / range_Sre)",
       "Variance ratio (sigma_Sshared / sigma_Sre)",
-      "Sshared–Sre field correlation (r)",
+      "Sshared\u2013Sre field correlation (r)",
       "Variance explained by Sre (%)",
-      "Scale separation Index (SSI) [0–1]",
-      "Posterior field redundancy r\u00b2(S_RE, S_shared) [0–1]"
+      "Scale separation Index (SSI) [0\u20131]",
+      "Posterior field redundancy r\u00b2(S_RE, S_shared) [0\u20131]"
     ),
     Value = c(
       fmt_val(diag_block$diagnostics$moran_I),
@@ -1397,7 +1397,7 @@ utils::globalVariables(c(
       fmt_val(diag_block$diagnostics$sigma_ratio),
       fmt_val(diag_block$diagnostics$field_correlation),
       if(is.numeric(diag_block$diagnostics$var_explained_Sre)) 
-        fmt_val(diag_block$diagnostics$var_explained_Sre * 100) else "—",
+        fmt_val(diag_block$diagnostics$var_explained_Sre * 100) else "\u2014",
       fmt_val(diag_block$diagnostics$ssi),
       fmt_val(diag_block$diagnostics$r2_fields)
     ),
@@ -1408,18 +1408,18 @@ utils::globalVariables(c(
   # cv
   tbl_cv <- NULL
   if(!is.null(cv_res)) {
-    metric_label <- paste0("CV ", cv_res$metric_name, " (mean ± sd)")
+    metric_label <- paste0("CV ", cv_res$metric_name, " (mean \u00b1 sd)")
     tbl_cv <- data.frame(
       Metric = c("CV folds", metric_label),
       Value = c(cv_res$cv.folds,
-                sprintf("%.3f ± %.3f", cv_res$metric_mean, cv_res$metric_sd)),
+                sprintf("%.3f \u00b1 %.3f", cv_res$metric_mean, cv_res$metric_sd)),
       stringsAsFactors = FALSE
     )
   }
 
 
   drop_null_rows <- function(df) {
-    ok <- !sapply(df$Value, function(x) is.null(x) || identical(x, "—"))
+    ok <- !sapply(df$Value, function(x) is.null(x) || identical(x, "\u2014"))
     df[ok, , drop = FALSE]
   }
 
@@ -1471,7 +1471,7 @@ utils::globalVariables(c(
     ggplot2::coord_flip() +
     ggplot2::scale_fill_manual(values = c("Positive" = "#1a5276","Negative" = "#c0392b")) +
     ggplot2::labs(
-      title = "F) Variable importance (|β|)",
+      title = "F) Variable importance (|\u03b2|)",
       subtitle = "Higher bars indicate stronger effect magnitude",
       x = "Covariate",
       y = "|Effect size|"
