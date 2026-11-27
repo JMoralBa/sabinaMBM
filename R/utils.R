@@ -229,7 +229,7 @@ utils::globalVariables(c(
            cmpglobal <- c(cmpglobal,
                            paste0(X, "GL(main = rep(1L, nrow(.data.)), model = 'iid', weights = as.numeric(terra::extract(", spobjglo,
                               ", sf::st_transform(.data., terra::crs(", spobjglo,
-                              ")), method = 'bilinear', ID = FALSE)[['", X, "']]), hyper = list(prec = list(initial = -10, fixed = TRUE)))"))
+                              ")), method = 'bilinear', ID = FALSE)[['", X, "']]), hyper = list(prec = list(initial = log(0.001), fixed = TRUE)))"))
         } else {
           cmpglobal <- c(cmpglobal,
                          paste0(X, "GL(main = ", spobjglo, ", main_layer = '", X, "', model = 'linear')"))
@@ -281,7 +281,7 @@ utils::globalVariables(c(
     ## ordered_hierarchical: beta_RE = beta_copy * beta_GL via copy= real, beta_copy free (Krainski et al. 2019; Knorr-Held & Best 2001).
     else if(cp_mode == "ordered_hierarchical") {
       cmpregional <- c(cmpregional,
-        paste0(X, "RE_oh(main = rep(1L, nrow(.data.)), model = 'iid', weights = as.numeric(terra::extract(", spobjreg, ", .data., ID = FALSE)[['", X, "']]), copy = '", X, "GL', hyper = list(beta = list(prior = 'normal', param = c(1, 4))))"))
+        paste0(X, "RE_oh(main = rep(1L, nrow(.data.)), model = 'iid', weights = as.numeric(terra::extract(", spobjreg, ", .data., ID = FALSE)[['", X, "']]), copy = '", X, "GL', hyper = list(beta = list(prior = 'normal', param = c(1, 4), fixed = FALSE)))"))
       fregional <- c(fregional, paste0(X, "RE_oh"))
     }
 
@@ -494,7 +494,7 @@ utils::globalVariables(c(
       return(list(model = "drop", u = NA, alpha = NA))
     } 
     if(spec == "rw2") {
-      # defaults (u=5, alpha=0.01)
+      # defaults (u=0.5, alpha=0.01)
       return(list(model = "rw2", u = 0.5, alpha = 0.01))
     }
     .stop(paste0("Invalid keyword '", spec, "' in `", path_label, "`.\n",
@@ -509,7 +509,7 @@ utils::globalVariables(c(
                    "   For linear effects use 'linear'; to exclude use 'drop'."))
     }
     if(identical(spec$model, "rw2")) {
-      u_val  <- if(is.null(spec$u)) 5 else spec$u
+      u_val  <- if(is.null(spec$u)) 0.5 else spec$u
       alpha_val <- if(is.null(spec$alpha)) 0.01 else spec$alpha
       return(list(model = "rw2", u = u_val, alpha = alpha_val))
     }
