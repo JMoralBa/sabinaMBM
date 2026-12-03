@@ -3,7 +3,7 @@
 #' @title Future Environmental Scenarios (2071–2100)
 #' @description This dataset contains environmental covariates predicted under the Global Climate Model IPSL_CM6A_LR and the SSP126 socio-economic and emissions pathway for the 2071–2100 period.
 #'
-#' @format A \code{\link[terra:rast]{SpatRaster}} object with seven layers:
+#' @format A \code{\link[terra:rast]{SpatRaster}} object with five layers:
 #' \describe{
 #'   \item{\code{bio1}}{Annual Mean Temperature (°C).}
 #'   \item{\code{bio2}}{Mean Diurnal Range (Mean of monthly (max temp - min temp), °C).}

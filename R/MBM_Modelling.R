@@ -10,7 +10,7 @@
 #' @param shared.pcprior.sigma Numeric vector of length 2. PC-prior for the marginal standard deviation of S_shared, e.g. \code{c(1, 0.01)} means P(sigma > 1) = 0.01. For multi-scale separation, set \code{shared.pcprior.sigma[1]} substantially higher than \code{regional.pcprior.sigma[1]} (e.g., c(1, 0.01) vs c(0.5, 0.01)).
 #' @param regional.pcprior.range Numeric vector of length 2. PC-prior for the range of the local residual field S_re (regional predictor only). If \code{NULL} (and \code{shared.pcprior.range} is also \code{NULL}), no spatial fields are used. Providing \code{shared.pcprior.range} without \code{regional.pcprior.range} raises an error.
 #' @param regional.pcprior.sigma Numeric vector of length 2. PC-prior for the marginal standard deviation of S_re.
-#' @param covariate.effects Optional named list controlling the functional form of covariate effects. If \code{NULL} (default), all effects are linear. Accepts entries \code{"global"}, \code{"regional"}, and/or \code{"default"}, each set to \code{"linear"}, \code{"drop"}, \code{"rw2"} (non-linear RW2 with default PC prior \code{u = 5}, \code{alpha = 0.01}), or \code{list(model = "rw2", u = ..., alpha = ...)} for custom PC prior parameters.
+#' @param covariate.effects Optional named list controlling the functional form of covariate effects. If \code{NULL} (default), all effects are linear. Accepts entries \code{"global"}, \code{"regional"}, and/or \code{"default"}, each set to \code{"linear"}, \code{"drop"}, \code{"rw2"} (non-linear RW2 with PC prior \code{u = 0.5}, \code{alpha = 0.01}), or \code{list(model = "rw2", u = ..., alpha = ...)} for custom PC prior parameters.
 #' @param coupling.intercept Character. Controls how the regional intercept inherits information from the global intercept. Options:
 #'   \itemize{
 #'     \item \code{"unpooled"} (default): Independent intercepts (no borrowing of strength).
@@ -23,15 +23,15 @@
 #'     \item \code{"unpooled"} (default): Independent estimation of global and regional coefficients. No shared hyperparameter; not a hierarchical mechanism.
 #'     \item \code{"nested_shrinkage"}: Additive hierarchical shrinkage model: \code{beta_RE = beta_GL + delta_RE}, where \code{beta_GL} is shared via INLA's \code{copy} mechanism (\code{beta} fixed at 1, i.e. an exact, non-estimated copy), and \code{delta_RE ~ N(0, sigma_delta^2)} with \code{sigma_delta} estimated via a PC-prior. The amount of cross-scale borrowing is learned from the data: \code{sigma_delta} shrinks toward zero when regional and global slopes agree, and grows when regional evidence supports a distinct slope, including a change of sign. Uses unified (global-based) Z-standardization so the shared coefficient has consistent meaning across scales (no raster resampling involved, only a shared scaling constant). Requires the variable to be present at both scales, a linear global effect, and a joint (non-sequential) model fit.
 #'     \item \code{"ordered_hierarchical"}: Multiplicative hierarchical coupling: \code{beta_RE = beta_copy * beta_GL}, via INLA's \code{copy} mechanism with \code{beta} freely estimated (Krainski et al., 2019; conceptual precedent in shared-component models, Knorr-Held & Best, 2001). Uses unified (global-based) Z-standardization, as above. Requires the variable to be present at both scales and a linear global effect.
-#'     \item \code{"scale_decomposed"}: NOT a hierarchical coupling mechanism (no shared hyperparameter between global and regional coefficients). Shared covariates are decomposed into a large-scale trend (\code{X_glo_res = X_glo resampled}) and a small-scale anomaly (\code{X_reg_anom = X_reg - X_glo}), each with its own independent coefficient, following Cressie & Wikle (2011) and Zhou & Bradley (2024). Serves the multiscale objective via covariate orthogonalization rather than coefficient partial-pooling. In the output, coefficients are named \code{XGL_glo_res} and \code{XRE_reg_anom}.
+#'     \item \code{"scale_decomposed"}: NOT a hierarchical coupling mechanism (no shared hyperparameter between global and regional coefficients). Shared covariates are decomposed into a large-scale trend (\code{X_glo_res = X_glo resampled}) and a small-scale anomaly (\code{X_reg_anom = X_reg - X_glo}), each with its own independent coefficient, following Cressie & Wikle (2011) and Zhou & Bradley (2024). Serves the multiscale objective via covariate orthogonalization rather than coefficient partial-pooling. In the output, coefficients are named \code{XGL_glo_res} and \code{XRE_reg_anom}. Projection to new scenarios is not supported, because the large-scale component would require global scenario layers.
 #'     \item \code{"bayesian_feedback"}: Sequential updating using global posteriors as regional priors via moment matching (Figueira et al., 2024).
 #'     \item \code{NULL}: Regional-only covariate effects; global covariates are excluded from the regional predictor entirely. No shared spatial fields (S_shared).
 #'   }
 #' @param proj.new.env Logical. Whether to compute predictions under new environmental scenarios (default: \code{TRUE}).
-#' @param cv.folds Integer. Number of k-folds for spatial cross-validation (default: 1 = no CV).
+#' @param cv.folds Integer. Number of folds for random stratified k-fold cross-validation (default: 1 = no CV). Folds are drawn at random within presences and within absences/background, separately at each scale; they are not spatially blocked. Per-fold metrics are returned in the \code{CV} element.
 #' @param n.threads Integer. Number of parallel threads to be used by INLA/inlabru (default: 1).
 #' @param inla.int.strategy Character. INLA hyperparameter integration strategy. One of \code{"eb"} (Empirical Bayes, default), \code{"ccd"} (Central Composite Design), or \code{"grid"} (full grid integration). \code{"eb"} is fast but underestimates uncertainty by fixing hyperparameters at their posterior mode. \code{"ccd"} integrates over hyperparameters, at higher computational cost. See Rue et al. (2009) and Simpson et al. (2017).
-#' @param seed Optional integer to set the random seed for reproducibility.
+#' @param seed Optional positive integer to set the random seed. Default \code{NULL}.
 #' @param save.output Logical. If \code{TRUE}, saves key model outputs to disk.
 #' @param verbose Logical. If \code{TRUE} (default), prints progress messages during model construction and fitting.
 #' 
@@ -45,6 +45,7 @@
 #' \item{scale_params}{Named list with \code{mean} and \code{sd} used to standardize each covariate internally. Used for back-transforming marginals to original scale in plots.}
 #' \item{new.projections}{List of projections to new.env (if `proj.new.env = TRUE`).}
 #' \item{formula}{List with the model's linear predictor components: \code{components} (the full inlabru component formula, intercepts + spatial fields + covariate terms), \code{rhs_global} (right-hand side of the global likelihood, or \code{NULL} if \code{coupling.intercept = NULL}), and \code{rhs_regional} (right-hand side of the regional likelihood).}
+#' \item{CV}{If \code{cv.folds > 1}: list with \code{cv.folds}, \code{metric_name}, \code{metric_folds} (one value per fold, computed on the held-out regional observations), \code{metric_mean} and \code{metric_sd}; otherwise \code{NULL}.}
 #' \item{Summary}{Named list of \code{data.frame}s with: \code{Metadata} (model configuration), \code{Model fit} (DIC, WAIC, MLPD), \code{Hyperparameters} (posterior range and sigma of spatial fields), \code{Intercepts} (IGlobal, IRegional, beta_copy), \code{Fixed effects} (covariate coefficients with CIs and significance), \code{Predictive performance} (AUC, Brier, BSS, RMSE), \code{Diagnostics} (Moran's I, SSI, r2_fields, range ratio, field correlation).}
 #'
 #' @details
@@ -114,7 +115,7 @@
 #' \emph{WIREs Computational Statistics}, 10, e1443.
 #'
 #' Krainski, E.T., Gomez-Rubio, V., Bakka, H., Lenzi, A., Castro-Camilo, D., Simpson, D.,
-#' Lindgren, F. & Rue, H. (2018). \emph{Advanced Spatial Modeling with Stochastic Partial
+#' Lindgren, F. & Rue, H. (2019). \emph{Advanced Spatial Modeling with Stochastic Partial
 #' Differential Equations Using R and INLA}. CRC Press. (Chapter 4: the \code{copy} feature
 #' for sharing/scaling effects across likelihoods.)
 #'
@@ -139,6 +140,10 @@ MBM.Modelling <- function(jmbm_obj,
                       seed = NULL,
                       save.output = FALSE,
                       verbose = TRUE) {
+
+  # messages
+  old_verbose <- options(sabinaMBM.verbose = isTRUE(verbose))
+  on.exit(options(old_verbose), add = TRUE)
 
 if (!is.null(jmbm_obj$Selected.Variables.Global) && length(jmbm_obj$Selected.Variables.Global) > 0) {
   vg <- sort(jmbm_obj$Selected.Variables.Global)
@@ -183,11 +188,11 @@ if (!is.null(jmbm_obj$Selected.Variables.Global) && length(jmbm_obj$Selected.Var
   if(!is.null(spde.mesh) && !inherits(spde.mesh, "inla.mesh")) {
     .stop("`spde.mesh` must be a valid INLA mesh object. Use create_mesh() to build it.")
   }
-  if(has_Sre && (is.null(regional.pcprior.range) || is.null(regional.pcprior.sigma))) {
-    .stop("Missing priors for Sre field. Provide both regional.pcprior.range and sigma.")
+  if(xor(is.null(regional.pcprior.range), is.null(regional.pcprior.sigma))) {
+    .stop("Incomplete priors for the S_re field. Provide both regional.pcprior.range and regional.pcprior.sigma, or neither.")
   }
-  if(has_Sshared && (is.null(shared.pcprior.range) || is.null(shared.pcprior.sigma))) {
-    .stop("Missing priors for Sshared field. Provide both shared.pcprior.range and sigma.")
+  if(xor(is.null(shared.pcprior.range), is.null(shared.pcprior.sigma))) {
+    .stop("Incomplete priors for the S_shared field. Provide both shared.pcprior.range and shared.pcprior.sigma, or neither.")
   }
   if(has_Sre && has_Sshared) {
     if(shared.pcprior.range[1] < regional.pcprior.range[1] * 3) {
@@ -260,6 +265,15 @@ if (!is.null(jmbm_obj$Selected.Variables.Global) && length(jmbm_obj$Selected.Var
       .stop("`coupling.covariates` must be NULL, a character mode, or a list.")
     }
   }
+  # covariate names in covariate.effects
+  if(!is.null(covariate.effects)) {
+    bad_re <- setdiff(names(covariate.effects$regional), vr)
+    if(length(bad_re) > 0) .stop(paste0("Unknown regional covariate(s) in `covariate.effects`: ", paste(bad_re, collapse = ", "), ". Selected: ", paste(vr, collapse = ", "), "."))
+    if(!is.null(coupling.intercept)) {
+      bad_gl <- setdiff(names(covariate.effects$global), vg)
+      if(length(bad_gl) > 0) .stop(paste0("Unknown global covariate(s) in `covariate.effects`: ", paste(bad_gl, collapse = ", "), ". Selected: ", paste(vg, collapse = ", "), "."))
+    }
+  }
   # compatibility coupling.covariates x covariate.effects
   has_bf <- (!is.null(coupling.intercept) && coupling.intercept == "bayesian_feedback")
   has_joint <- (!is.null(coupling.intercept) && coupling.intercept %in% c("ordered_hierarchical", "scale_decomposed")) ||
@@ -279,6 +293,12 @@ if (!is.null(jmbm_obj$Selected.Variables.Global) && length(jmbm_obj$Selected.Var
         if(identical(spec_re$model, "rw2")) {
           .stop(paste0("Variable '", v, "' cannot use 'bayesian_feedback' with 'rw2'. Supported for 'linear' only."))
         }
+        if(!is.null(spec_gl) && spec_gl$model %in% c("drop", "rw2")) {
+          .stop(paste0("Variable '", v, "' requested 'bayesian_feedback' but its global effect is ",
+                       if(spec_gl$model == "drop") "dropped" else "an RW2 curve",
+                       ", so there is no global posterior of a linear coefficient to transfer. ",
+                       "Use a linear global effect for '", v, "' or a different coupling for this variable."))
+        }
       # hierarchical joint methods
       } else if(cp_mode %in% c("ordered_hierarchical", "scale_decomposed", "nested_shrinkage")) {
         has_joint <- TRUE
@@ -290,6 +310,9 @@ if (!is.null(jmbm_obj$Selected.Variables.Global) && length(jmbm_obj$Selected.Var
         }
         if(spec_re$model == "drop") {
           .stop(paste0("Variable '", v, "' cannot use '", cp_mode, "'. Regional effect is dropped."))
+        }
+        if(cp_mode %in% c("ordered_hierarchical", "nested_shrinkage") && identical(spec_re$model, "rw2")) {
+          .stop(paste0("Variable '", v, "' cannot use '", cp_mode, "' with a regional RW2 effect; this coupling requires linear effects at both scales."))
         }
         if(cp_mode %in% c("ordered_hierarchical", "nested_shrinkage") && !is.null(spec_gl) && spec_gl$model == "rw2") {
           .stop(paste0("Variable '", v, "' cannot use '", cp_mode, "'. Global effect uses RW2; ", cp_mode, " requires a linear global effect (beta_GL is copied/shared as-is)."))
@@ -308,9 +331,14 @@ if (!is.null(jmbm_obj$Selected.Variables.Global) && length(jmbm_obj$Selected.Var
   }
   #
   if(!is.null(seed)) {
-    if (!is.numeric(seed) || length(seed) != 1) .stop("'seed' must be a single numeric value.")
+    seed_ok <- is.numeric(seed) && length(seed) == 1
+    if(seed_ok) seed_ok <- !is.na(seed)
+    if(seed_ok) seed_ok <- seed >= 1 && seed == round(seed)
+    if(!seed_ok) .stop("'seed' must be NULL or a single positive integer (for example 42).")
     set.seed(seed)
   }
+  predict_seed <- 0L
+  if(!is.null(seed)) predict_seed <- as.integer(seed)
   #
   valid_int_strategy <- c("eb", "ccd", "grid")
   if(!inla.int.strategy %in% valid_int_strategy) {
@@ -320,10 +348,13 @@ if (!is.null(jmbm_obj$Selected.Variables.Global) && length(jmbm_obj$Selected.Var
     .warn("'inla.int.strategy = eb' (Empirical Bayes) is fast but underestimates uncertainty. Use 'ccd' for final results.")
   }
   #
-  available_cores <- parallel::detectCores(logical = TRUE)
+  available_cores <- suppressWarnings(as.integer(parallel::detectCores(logical = TRUE)))
+  if(is.na(available_cores)) available_cores <- 1L
   if(!is.null(n.threads) && n.threads > available_cores) {
     .stop(paste0("Requested `n.threads` (", n.threads, ") exceeds available cores (", available_cores, "). Your optimism is inspiring, your CPU is begging for mercy."))
   }
+  old_inla_threads <- INLA::inla.getOption("num.threads")
+  on.exit(INLA::inla.setOption(num.threads = old_inla_threads), add = TRUE)
   INLA::inla.setOption(num.threads = n.threads)
   #
   if(is.null(coupling.intercept)) {
@@ -433,7 +464,7 @@ if (!is.null(jmbm_obj$Selected.Variables.Global) && length(jmbm_obj$Selected.Var
 
   pp_glo <- rbind(
     cbind(jmbm_obj$SpeciesData.XY.Global, resp = if(!is.null(jmbm_obj$Response.Global)) jmbm_obj$Response.Global else 1L),
-    cbind(bg_or_abs_glo, resp = 0L)     # si lo hacemo asi poner algun check con stop/warning para que datos y family sean coherentes
+    cbind(bg_or_abs_glo, resp = 0L)
   )
   pp_reg <- rbind(
     cbind(jmbm_obj$SpeciesData.XY.Regional, resp = if(!is.null(jmbm_obj$Response.Regional)) jmbm_obj$Response.Regional else 1L),  
@@ -553,6 +584,8 @@ if (!is.null(jmbm_obj$Selected.Variables.Global) && length(jmbm_obj$Selected.Var
                   pp_glo_sf = pp_glo,
                   pp_reg_sf = pp_reg)
 
+  if(length(cmp_cov$mappers) > 0) list2env(cmp_cov$mappers, envir = environment())
+
   # component formula (intercept + spataial + Sshared + fcovs
   cmp <- c(
     base_intercepts,
@@ -596,7 +629,7 @@ if (!is.null(jmbm_obj$Selected.Variables.Global) && length(jmbm_obj$Selected.Var
     if(has_Sre) "Sre" else NULL,
     cmp_cov$like$fregional
   )
-  eta <- paste(stats::na.omit(eta_terms), collapse = " + ")
+  eta <- paste(eta_terms[!is.na(eta_terms) & nzchar(eta_terms)], collapse = " + ")
 
   pred_formula <- switch(
     lnk,
@@ -632,7 +665,7 @@ if (!is.null(jmbm_obj$Selected.Variables.Global) && length(jmbm_obj$Selected.Var
 
   ## K-fold CV
   if(cv.folds > 1) {
-    .info(sprintf("Performing spatial cross-validation (K = %d folds)...", cv.folds))
+    .info(sprintf("Performing random stratified k-fold cross-validation (K = %d folds)...", cv.folds))
     # stratified k folds
     folds_g <- if(!is.null(coupling.intercept)) .make_stratified_kfolds(pp_glo$resp, cv.folds) else NULL
     folds_r <- .make_stratified_kfolds(pp_reg$resp, cv.folds)
@@ -641,14 +674,29 @@ if (!is.null(jmbm_obj$Selected.Variables.Global) && length(jmbm_obj$Selected.Var
     inla_threads_k <- max(1, floor(n.threads / n_cores_cv))
 
     if(n_cores_cv > 1) {
-      future::plan(future::multisession, workers = n_cores_cv, quiet = TRUE)
+      old_plan <- future::plan(future::multisession, workers = n_cores_cv, quiet = TRUE)
+      on.exit(future::plan(old_plan), add = TRUE)
     }
 
-    both_cov <- c(sp_covglo, sp_covreg)
-    coords_all_r <- sf::st_coordinates(pp_reg)
-    valid_pts_mask <- stats::complete.cases(terra::extract(both_cov, coords_all_r, ID = FALSE))
+    pts_reg <- terra::vect(pp_reg)
+    vals_reg <- terra::extract(sp_covreg, pts_reg, ID = FALSE)
+    if(has_joint && !is.null(coupling.intercept)) {
+      vals_glo <- terra::extract(sp_covglo, pts_reg, ID = FALSE)
+      vals_reg <- cbind(vals_reg, vals_glo)
+    }
+    valid_pts_mask <- stats::complete.cases(vals_reg)
+
+    if(n_cores_cv > 1) {
+      sp_covglo_packed <- terra::wrap(sp_covglo)
+      sp_covreg_packed <- terra::wrap(sp_covreg)
+    }
 
     cv_worker <- function(k) {
+      if(n_cores_cv > 1) {
+        frame <- environment(cmp)
+        assign("sp_covglo", terra::unwrap(sp_covglo_packed), envir = frame)
+        assign("sp_covreg", terra::unwrap(sp_covreg_packed), envir = frame)
+      }
       train_g <- if(!is.null(coupling.intercept)) pp_glo[folds_g != k, ] else NULL
       train_r <- pp_reg[folds_r != k, ]
       test_r  <- pp_reg[folds_r == k, ]
@@ -682,11 +730,9 @@ if (!is.null(jmbm_obj$Selected.Variables.Global) && length(jmbm_obj$Selected.Var
 
       if(nrow(test_r2) > 0) {
         test_r2 <- sf::st_transform(test_r2, terra::crs(sp_covreg))
-        pk <- predict(fit_k, test_r2, pred_formula)
+        pk <- .pred_with_geometry(predict(fit_k, test_r2, pred_formula, seed = predict_seed), test_r2)
         if(fam %in% c("binomial", "beta")) {
-          if(length(unique(test_r2$resp)) > 1) {
-            suppressMessages(as.numeric(pROC::auc(test_r2$resp, pk$mean)))
-          } else { NA_real_ }
+          .auc_binary(test_r2$resp, pk$mean)
         } else {
           sqrt(mean((test_r2$resp - pk$mean)^2, na.rm = TRUE))
         }
@@ -697,7 +743,8 @@ if (!is.null(jmbm_obj$Selected.Variables.Global) && length(jmbm_obj$Selected.Var
 
     if(n_cores_cv > 1) {
       cv_metrics_list <- future.apply::future_lapply(seq_len(cv.folds), cv_worker, future.seed = TRUE)
-      future::plan(future::sequential) # Reset
+      future::plan(old_plan)
+      rm(sp_covglo_packed, sp_covreg_packed)
     } else {
       cv_metrics_list <- lapply(seq_len(cv.folds), cv_worker)
     }
@@ -708,6 +755,7 @@ if (!is.null(jmbm_obj$Selected.Variables.Global) && length(jmbm_obj$Selected.Var
     cv_res <- list(
       cv.folds = cv.folds,
       metric_name = metric_name,
+      metric_folds = cv_metrics,
       metric_mean = mean(cv_metrics, na.rm = TRUE),
       metric_sd = sd(cv_metrics, na.rm = TRUE)
     )
@@ -720,13 +768,13 @@ if (!is.null(jmbm_obj$Selected.Variables.Global) && length(jmbm_obj$Selected.Var
   .info("Generating spatial predictions...")
   .check("Current suitability map")
 
-  pred_combined <- predict(fit, pred_sf, pred_formula)
+  pred_combined <- .pred_with_geometry(predict(fit, pred_sf, pred_formula, seed = predict_seed), pred_sf)
   pred <- .pred_as_tif(pred_combined, sp_covreg)
   pred_Sre <- if(has_Sre) {
-    .pred_as_tif(predict(fit, pred_sf, ~ Sre), sp_covreg)
+    .pred_as_tif(predict(fit, pred_sf, ~ Sre, seed = predict_seed), sp_covreg)
   } else NULL
   pred_Sshared <- if(has_Sshared) {
-    .pred_as_tif(predict(fit, pred_sf, ~ Sshared), sp_covreg)
+    .pred_as_tif(predict(fit, pred_sf, ~ Sshared, seed = predict_seed), sp_covreg)
   } else NULL
 
   rm(pred_combined, pred_sf)
@@ -735,11 +783,18 @@ if (!is.null(jmbm_obj$Selected.Variables.Global) && length(jmbm_obj$Selected.Var
 
   #### New scenarios
   proj_list <- list()
+  if(proj.new.env && !is.null(jmbm_obj$Scenarios) && length(sd_vars) > 0) {
+    .warn("Scenario projection is not supported for 'scale_decomposed': its large-scale component requires global scenario layers. Skipped.")
+    proj.new.env <- FALSE
+  }
   if(proj.new.env && !is.null(jmbm_obj$Scenarios)) {
     .check(sprintf("Projecting to new scenarios: %s", paste(names(jmbm_obj$Scenarios), collapse = ", ")))
     
     for(sc in names(jmbm_obj$Scenarios)) {
       scen_rast <- terra::unwrap(jmbm_obj$Scenarios[[sc]])
+      used_reg <- vr[vapply(vr, function(v) .resolve_covariate_effects(v, "regional", covariate.effects)$model != "drop", logical(1))]
+      miss_reg <- setdiff(used_reg, names(scen_rast))
+      if(length(miss_reg) > 0) .stop(paste0("Scenario '", sc, "' lacks regional covariate layer(s): ", paste(miss_reg, collapse = ", "), "."))
       
       if(!identical(terra::crs(scen_rast), terra::crs(sp_covreg_backup))) {
         scen_rast <- terra::project(scen_rast, terra::crs(sp_covreg_backup))
@@ -811,7 +866,7 @@ if (!is.null(jmbm_obj$Selected.Variables.Global) && length(jmbm_obj$Selected.Var
       sf::st_crs(scen_df) <- crs
       scen_df$region <- 1L
       
-      proj_pred <- predict(fit, scen_df, pred_formula)
+      proj_pred <- .pred_with_geometry(predict(fit, scen_df, pred_formula, seed = predict_seed), scen_df)
       proj_list[[sc]] <- .pred_as_tif(proj_pred, template = pred_template)
       
       rm(scen_pts, scen_df, proj_pred, pred_template, scen_glo_raw, scen_reg_raw, scen_reg_full)
@@ -910,6 +965,7 @@ if (!is.null(jmbm_obj$Selected.Variables.Global) && length(jmbm_obj$Selected.Var
     scale_params_reg = scale_params_reg,
     pit_values = diag_block$calibration$pit_values,
     diagnostic_data = diag_block$diagnostic_data,
+    CV = cv_res,
     Summary = summary_df
   )
  
@@ -1013,7 +1069,7 @@ plot_specs <- list(
   }
 
 
-  if(verbose) message("\n  ✓ Model fitted successfully. Check 'summary()' for evaluation metrics.\n")
+  if(verbose) message("\n  \u2713 Model fitted successfully. Check 'summary()' for evaluation metrics.\n")
 
   return(sabina)
 

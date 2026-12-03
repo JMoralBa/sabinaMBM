@@ -136,10 +136,10 @@ create_mesh <- function(nsdm_obj,
         ggplot2::ggtitle(
           paste0("MESH SPDE (", boundary.method, ")"),
           subtitle = paste0(
-            "<span style='color:darkgreen;'>Presences</span> │ ",
-            "<span style='color:red;'>Absences/Background</span> │ ",
-            "<span style='color:grey40;'>Mesh triangles</span> │ ",
-            "<span style='color:blue;'>Inner mesh boundary</span> │ ",
+            "<span style='color:darkgreen;'>Presences</span> \u2502 ",
+            "<span style='color:red;'>Absences/Background</span> \u2502 ",
+            "<span style='color:grey40;'>Mesh triangles</span> \u2502 ",
+            "<span style='color:blue;'>Inner mesh boundary</span> \u2502 ",
             "<span style='color:black;'>Outer mesh boundary</span>"
           )
         ) +

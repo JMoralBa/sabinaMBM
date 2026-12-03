@@ -5,7 +5,7 @@
 \alias{new.env}
 \title{Future Environmental Scenarios (2071–2100)}
 \format{
-A \code{\link[terra:rast]{SpatRaster}} object with seven layers:
+A \code{\link[terra:rast]{SpatRaster}} object with five layers:
 \describe{
 \item{\code{bio1}}{Annual Mean Temperature (°C).}
 \item{\code{bio2}}{Mean Diurnal Range (Mean of monthly (max temp - min temp), °C).}

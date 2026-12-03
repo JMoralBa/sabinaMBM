@@ -26,7 +26,7 @@ MBM.Modelling(
 \arguments{
 \item{jmbm_obj}{An object of class \code{nsdm.vinput}, resulting from \code{sabinaNSDM::NSDM.SelectCovariates()}.}
 
-\item{covariate.effects}{Optional named list controlling the functional form of covariate effects. If \code{NULL} (default), all effects are linear. Accepts entries \code{"global"}, \code{"regional"}, and/or \code{"default"}, each set to \code{"linear"}, \code{"drop"}, \code{"rw2"} (non-linear RW2 with default PC prior \code{u = 5}, \code{alpha = 0.01}), or \code{list(model = "rw2", u = ..., alpha = ...)} for custom PC prior parameters.}
+\item{covariate.effects}{Optional named list controlling the functional form of covariate effects. If \code{NULL} (default), all effects are linear. Accepts entries \code{"global"}, \code{"regional"}, and/or \code{"default"}, each set to \code{"linear"}, \code{"drop"}, \code{"rw2"} (non-linear RW2 with PC prior \code{u = 0.5}, \code{alpha = 0.01}), or \code{list(model = "rw2", u = ..., alpha = ...)} for custom PC prior parameters.}
 
 \item{coupling.intercept}{Character. Controls how the regional intercept inherits information from the global intercept. Options:
 \itemize{
@@ -40,8 +40,8 @@ MBM.Modelling(
 \itemize{
 \item \code{"unpooled"} (default): Independent estimation of global and regional coefficients. No shared hyperparameter; not a hierarchical mechanism.
 \item \code{"nested_shrinkage"}: Additive hierarchical shrinkage model: \code{beta_RE = beta_GL + delta_RE}, where \code{beta_GL} is shared via INLA's \code{copy} mechanism (\code{beta} fixed at 1, i.e. an exact, non-estimated copy), and \code{delta_RE ~ N(0, sigma_delta^2)} with \code{sigma_delta} estimated via a PC-prior. The amount of cross-scale borrowing is learned from the data: \code{sigma_delta} shrinks toward zero when regional and global slopes agree, and grows when regional evidence supports a distinct slope, including a change of sign. Uses unified (global-based) Z-standardization so the shared coefficient has consistent meaning across scales (no raster resampling involved, only a shared scaling constant). Requires the variable to be present at both scales, a linear global effect, and a joint (non-sequential) model fit.
-\item \code{"ordered_hierarchical"}: Multiplicative hierarchical coupling: \code{beta_RE = beta_copy * beta_GL}, via INLA's \code{copy} mechanism with \code{beta} freely estimated (Krainski et al., 2018; conceptual precedent in shared-component models, Knorr-Held & Best, 2001). Uses unified (global-based) Z-standardization, as above. Requires the variable to be present at both scales and a linear global effect.
-\item \code{"scale_decomposed"}: NOT a hierarchical coupling mechanism (no shared hyperparameter between global and regional coefficients). Shared covariates are decomposed into a large-scale trend (\code{X_glo_res = X_glo resampled}) and a small-scale anomaly (\code{X_reg_anom = X_reg - X_glo}), each with its own independent coefficient, following Cressie & Wikle (2011) and Zhou & Bradley (2024). Serves the multiscale objective via covariate orthogonalization rather than coefficient partial-pooling. In the output, coefficients are named \code{XGL_glo_res} and \code{XRE_reg_anom}.
+\item \code{"ordered_hierarchical"}: Multiplicative hierarchical coupling: \code{beta_RE = beta_copy * beta_GL}, via INLA's \code{copy} mechanism with \code{beta} freely estimated (Krainski et al., 2019; conceptual precedent in shared-component models, Knorr-Held & Best, 2001). Uses unified (global-based) Z-standardization, as above. Requires the variable to be present at both scales and a linear global effect.
+\item \code{"scale_decomposed"}: NOT a hierarchical coupling mechanism (no shared hyperparameter between global and regional coefficients). Shared covariates are decomposed into a large-scale trend (\code{X_glo_res = X_glo resampled}) and a small-scale anomaly (\code{X_reg_anom = X_reg - X_glo}), each with its own independent coefficient, following Cressie & Wikle (2011) and Zhou & Bradley (2024). Serves the multiscale objective via covariate orthogonalization rather than coefficient partial-pooling. In the output, coefficients are named \code{XGL_glo_res} and \code{XRE_reg_anom}. Projection to new scenarios is not supported, because the large-scale component would require global scenario layers.
 \item \code{"bayesian_feedback"}: Sequential updating using global posteriors as regional priors via moment matching (Figueira et al., 2024).
 \item \code{NULL}: Regional-only covariate effects; global covariates are excluded from the regional predictor entirely. No shared spatial fields (S_shared).
 }}
@@ -58,13 +58,13 @@ MBM.Modelling(
 
 \item{proj.new.env}{Logical. Whether to compute predictions under new environmental scenarios (default: \code{TRUE}).}
 
-\item{cv.folds}{Integer. Number of k-folds for spatial cross-validation (default: 1 = no CV).}
+\item{cv.folds}{Integer. Number of folds for random stratified k-fold cross-validation (default: 1 = no CV). Folds are drawn at random within presences and within absences/background, separately at each scale; they are not spatially blocked. Per-fold metrics are returned in the \code{CV} element.}
 
 \item{n.threads}{Integer. Number of parallel threads to be used by INLA/inlabru (default: 1).}
 
 \item{inla.int.strategy}{Character. INLA hyperparameter integration strategy. One of \code{"eb"} (Empirical Bayes, default), \code{"ccd"} (Central Composite Design), or \code{"grid"} (full grid integration). \code{"eb"} is fast but underestimates uncertainty by fixing hyperparameters at their posterior mode. \code{"ccd"} integrates over hyperparameters, at higher computational cost. See Rue et al. (2009) and Simpson et al. (2017).}
 
-\item{seed}{Optional integer to set the random seed for reproducibility.}
+\item{seed}{Optional positive integer to set the random seed. Default \code{NULL}.}
 
 \item{save.output}{Logical. If \code{TRUE}, saves key model outputs to disk.}
 
@@ -81,6 +81,7 @@ A named list of class \code{jmbm.inlabru} with the following elements:
 \item{scale_params}{Named list with \code{mean} and \code{sd} used to standardize each covariate internally. Used for back-transforming marginals to original scale in plots.}
 \item{new.projections}{List of projections to new.env (if \code{proj.new.env = TRUE}).}
 \item{formula}{List with the model's linear predictor components: \code{components} (the full inlabru component formula, intercepts + spatial fields + covariate terms), \code{rhs_global} (right-hand side of the global likelihood, or \code{NULL} if \code{coupling.intercept = NULL}), and \code{rhs_regional} (right-hand side of the regional likelihood).}
+\item{CV}{If \code{cv.folds > 1}: list with \code{cv.folds}, \code{metric_name}, \code{metric_folds} (one value per fold, computed on the held-out regional observations), \code{metric_mean} and \code{metric_sd}; otherwise \code{NULL}.}
 \item{Summary}{Named list of \code{data.frame}s with: \code{Metadata} (model configuration), \code{Model fit} (DIC, WAIC, MLPD), \code{Hyperparameters} (posterior range and sigma of spatial fields), \code{Intercepts} (IGlobal, IRegional, beta_copy), \code{Fixed effects} (covariate coefficients with CIs and significance), \code{Predictive performance} (AUC, Brier, BSS, RMSE), \code{Diagnostics} (Moran's I, SSI, r2_fields, range ratio, field correlation).}
 }
 \description{
@@ -157,7 +158,7 @@ Bakka, H. et al. (2018). Spatial modelling with R-INLA: A review.
 \emph{WIREs Computational Statistics}, 10, e1443.
 
 Krainski, E.T., Gomez-Rubio, V., Bakka, H., Lenzi, A., Castro-Camilo, D., Simpson, D.,
-Lindgren, F. & Rue, H. (2018). \emph{Advanced Spatial Modeling with Stochastic Partial
+Lindgren, F. & Rue, H. (2019). \emph{Advanced Spatial Modeling with Stochastic Partial
 Differential Equations Using R and INLA}. CRC Press. (Chapter 4: the \code{copy} feature
 for sharing/scaling effects across likelihoods.)
 
