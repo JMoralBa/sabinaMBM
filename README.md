@@ -24,11 +24,15 @@ While the article is under review, please cite the preprint:
 The development version of **sabinaMBM** can be installed from GitHub using:
 
 ```r
-install.packages("INLA", repos = c(getOption("repos"), INLA = "https://inla.r-inla-download.org/R/stable"), dep = TRUE)
-remotes::install_version("biomod2", version = "4.2-6")
-install.packages("remotes")
-remotes::install_github("ANONBUILD/sabinaMBM")
+# 1. INLA is not on CRAN: install it first from its own repository
+install.packages("INLA",
+  repos = c(getOption("repos"), INLA = "https://inla.r-inla-download.org/R/stable"),
+  dep = TRUE)
 
+# 2. remotes, then sabinaNSDM (used to prepare the input objects) and sabinaMBM
+install.packages("remotes")
+remotes::install_github("geoSABINA/sabinaNSDM")
+remotes::install_github("JMoralBa/sabinaMBM")
 ```
 
 The package requires R (>= 4.1.0).
@@ -66,15 +70,8 @@ This example illustrates how to use **sabinaMBM** to fit a multiscale Bayesian s
 Species occurrence data and environmental covariates are prepared at global and regional scales. The example uses the *Quercus petraea* datasets included with **sabinaMBM** and relies on **sabinaNSDM** for data formatting, background generation, spatial thinning, and covariate selection.
 
 ```r
-install.packages("INLA",
-  repos = c(getOption("repos"), INLA = "https://inla.r-inla-download.org/R/stable"),
-  dep = TRUE)
-
-# sabinaNSDM (data preparation)
-remotes::install_github("geoSABINA/sabinaNSDM")
-
-# sabinaMBM
-remotes::install_github("ANONBUILD/sabinaMBM")
+# Packages installed as described in "Installation"
+library(sabinaMBM)
 library(sabinaNSDM)
 library(terra)
 library(inlabru)
@@ -205,12 +202,12 @@ Additional outputs, including the broad- and fine-scale spatial fields, residual
 
 **sabinaMBM** also supports alternative coupling architectures and model formulations, including non-linear covariate effects.
 
-For example, non-linear covariate effects can be specified using random-walk smoothing:
+For example, non-linear covariate effects can be specified using random-walk smoothing. Example with `bio12`:
 
 ```r
 covariate_effects <- list(
   regional = list(
-    radiation = list(
+    bio12 = list(
       model = "rw2",
       u = 0.5,
       alpha = 0.01
@@ -231,7 +228,8 @@ mod_nonlinear <- MBM.Modelling(
   shared.pcprior.range   = shared.pcprior.range,
   shared.pcprior.sigma   = shared.pcprior.sigma,
   coupling.intercept     = "ordered_hierarchical",
-  coupling.covariates    = "ordered_hierarchical",
+  coupling.covariates    = "unpooled",   # an RW2 regional curve needs independent covariate effects;
+                                         # ordered_hierarchical/nested_shrinkage share a linear slope
   covariate.effects      = covariate_effects,
   proj.new.env           = TRUE
 )
