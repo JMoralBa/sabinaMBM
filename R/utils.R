@@ -15,11 +15,24 @@ utils::globalVariables(c(
 
 #' Logs
 #' @noRd
-.info <- function(msg, verbose = TRUE) if(verbose) message("\u2139 ", msg)
-.check <- function(msg, verbose = TRUE) if(verbose) message("  \u2713 ", msg)
-.item <- function(msg, verbose = TRUE) if(verbose) message("    - ", msg)
+.info <- function(msg, verbose = getOption("sabinaMBM.verbose", TRUE)) if(verbose) message("\u2139 ", msg)
+.check <- function(msg, verbose = getOption("sabinaMBM.verbose", TRUE)) if(verbose) message("  \u2713 ", msg)
+.item <- function(msg, verbose = getOption("sabinaMBM.verbose", TRUE)) if(verbose) message("    - ", msg)
 .warn <- function(msg, verbose = TRUE) warning("\u26a0\ufe0f  ", msg, call. = FALSE)
 .stop <- function(msg, verbose = TRUE) stop("\u274c ", msg, call. = FALSE)
+
+
+# -----------------------------
+
+
+#' add geometry to location-independent predictions
+#' @noRd
+.pred_with_geometry <- function(pred, locations) {
+  if(inherits(pred, "sf")) return(pred)
+  pred <- as.data.frame(pred)
+  if(nrow(pred) == 1L) pred <- pred[rep(1L, nrow(locations)), , drop = FALSE]
+  sf::st_sf(pred, geometry = sf::st_geometry(locations))
+}
 
 
 # -----------------------------
@@ -176,6 +189,10 @@ utils::globalVariables(c(
   vg <- obj$Selected.Variables.Global
   vr <- obj$Selected.Variables.Regional
 
+  # RW2 mappers
+  mappers <- list()
+  .rw2_mapper_name <- function(X, suffix) make.names(paste0("rw2_mapper_", X, suffix))
+
   # Build rw2 mesh using fmesher::fm_mesh_1d
   .build_rw2_values <- function(rast_layer, coords, n_knots = 100L) {
     vals <- suppressWarnings(as.numeric(terra::extract(rast_layer, coords)[, 1]))
@@ -184,11 +201,13 @@ utils::globalVariables(c(
     if(diff(rng) == 0) {
       .stop("RW2 requires variability (covariate range = 0).\n   Use 'linear' instead for this covariate or check the raster values.")
     }
-    fmesher::fm_mesh_1d(
+    mesh_1d <- fmesher::fm_mesh_1d(
       loc      = seq(rng[1], rng[2], length.out = n_knots),
       degree   = 2,
       boundary = c("neumann", "free")
     )
+    # bru_mapper
+    inlabru::bru_mapper(mesh_1d, indexed = TRUE)
   }
 
  
@@ -235,10 +254,11 @@ utils::globalVariables(c(
                          paste0(X, "GL(main = ", spobjglo, ", main_layer = '", X, "', model = 'linear')"))
       }
     } else if(specX$model == "rw2") {
-    mesh_1d <- .build_rw2_values(sp_covglo[[X]], coords_all)
+    mname <- .rw2_mapper_name(X, "GL")
+    mappers[[mname]] <- .build_rw2_values(sp_covglo[[X]], coords_all)
     cmpglobal <- c(cmpglobal,
                    paste0(X, "GL(main = ", spobjglo, ", main_layer = '", X, "', model = 'rw2', scale.model = TRUE, ",
-                   "mapper = mesh_1d, ",
+                   "mapper = ", mname, ", ",
                    "hyper = list(prec = list(prior='pc.prec', param=c(", specX$u, ",", specX$alpha, "))))"))
     }
     fglobal <- c(fglobal, paste0(X, "GL"))
@@ -262,10 +282,11 @@ utils::globalVariables(c(
           paste0(X, "GL_glo_res(main = as.numeric(terra::extract(", spobjreg, ", .data., ID = FALSE)[['", X, "_glo_res']]), model = 'linear')"),
           paste0(X, "RE_reg_anom(main = as.numeric(terra::extract(", spobjreg, ", .data., ID = FALSE)[['", X, "_reg_anom']]), model = 'linear')"))
       } else if(specX$model == "rw2") {
-        mesh_1d <- .build_rw2_values(sp_covreg[[paste0(X, "_reg_anom")]], coords_r)
+        mname <- .rw2_mapper_name(X, "RE_reg_anom")
+        mappers[[mname]] <- .build_rw2_values(sp_covreg[[paste0(X, "_reg_anom")]], coords_r)
         cmpregional <- c(cmpregional,
           paste0(X, "GL_glo_res(main = as.numeric(terra::extract(", spobjreg, ", .data., ID = FALSE)[['", X, "_glo_res']]), model = 'linear')"),
-          paste0(X, "RE_reg_anom(main = as.numeric(terra::extract(", spobjreg, ", .data., ID = FALSE)[['", X, "_reg_anom']]), model='rw2', scale.model=TRUE, mapper = mesh_1d, hyper = list(prec=list(prior='pc.prec', param=c(", specX$u, ",", specX$alpha, "))))"))
+          paste0(X, "RE_reg_anom(main = as.numeric(terra::extract(", spobjreg, ", .data., ID = FALSE)[['", X, "_reg_anom']]), model='rw2', scale.model=TRUE, mapper = ", mname, ", hyper = list(prec=list(prior='pc.prec', param=c(", specX$u, ",", specX$alpha, "))))"))
       }
       fregional <- c(fregional, paste0(X, "GL_glo_res"), paste0(X, "RE_reg_anom"))
     }
@@ -297,10 +318,11 @@ utils::globalVariables(c(
       if(specX$model == "linear") {
         cmpregional <- c(cmpregional, paste0(X, "RE(main = as.numeric(terra::extract(", spobjreg, ", .data., ID = FALSE)[['", X, "']]), model = 'linear')"))
       } else if(specX$model == "rw2") {
-        mesh_1d <- .build_rw2_values(sp_covreg[[X]], coords_r)
+        mname <- .rw2_mapper_name(X, "RE")
+        mappers[[mname]] <- .build_rw2_values(sp_covreg[[X]], coords_r)
         cmpregional <- c(cmpregional,
           paste0(X, "RE(main = as.numeric(terra::extract(", spobjreg, ", .data., ID = FALSE)[['", X, "']]), model = 'rw2', scale.model = TRUE, ",
-                 "mapper = mesh_1d, ",
+                 "mapper = ", mname, ", ",
                  "hyper = list(prec = list(prior='pc.prec', param=c(", specX$u, ",", specX$alpha, "))))"))
       }
       fregional <- c(fregional, paste0(X, "RE"))
@@ -311,6 +333,7 @@ utils::globalVariables(c(
   list(
     #cmp = paste(c(cmp1, cmpglobal, cmpregional), collapse = " + "),
     cmp = paste(c(cmpglobal, cmpregional), collapse = " + "),
+    mappers = mappers,
     like = list(fglobal = if(length(fglobal) > 0) paste(fglobal, collapse = " + ") else "",
                 fregional = if(length(fregional) > 0) paste(fregional, collapse = " + ") else "")) 
 }
@@ -494,7 +517,9 @@ utils::globalVariables(c(
       return(list(model = "drop", u = NA, alpha = NA))
     } 
     if(spec == "rw2") {
-      # defaults (u=0.5, alpha=0.01)
+      # shorthand "rw2": PC prior u = 0.5, alpha = 0.01, the same values
+      # list(model = "rw2") returns when `u` is not supplied (see below).
+      # Whether 0.5 or 5 is the right default is still open.
       return(list(model = "rw2", u = 0.5, alpha = 0.01))
     }
     .stop(paste0("Invalid keyword '", spec, "' in `", path_label, "`.\n",
@@ -647,6 +672,22 @@ utils::globalVariables(c(
 
 
 # -----------------------------
+
+
+#' AUC (NA if only one class)
+#' @noRd
+.auc_binary <- function(y, p) {
+  ok <- !is.na(y) & is.finite(p)
+  y <- y[ok]
+  p <- p[ok]
+  if(length(unique(y)) < 2L) return(NA_real_)
+  roc_obj <- pROC::roc(response = y, predictor = p, levels = c(0, 1),
+                       direction = "<", quiet = TRUE)
+  as.numeric(pROC::auc(roc_obj))
+}
+
+
+# -----------------------------
 #' format mean, sd and 95% CI strings
 #' @noRd
 .mean_sd_str <- function(df) {
@@ -750,7 +791,7 @@ utils::globalVariables(c(
 
   # auc_full and Tjur R2 (if binary)
   if(all(y_obs %in% c(0,1))) {
-    auc_full <- suppressMessages(as.numeric(pROC::auc(y_obs, y_pred)))
+    auc_full <- .auc_binary(y_obs, y_pred)
     tjur_r2  <- mean(y_pred[y_obs == 1L], na.rm = TRUE) - mean(y_pred[y_obs == 0L], na.rm = TRUE)
   } else {
     auc_full <- "\u2014"
@@ -916,7 +957,7 @@ utils::globalVariables(c(
     .warn(paste0(
       "Residual spatial autocorrelation detected (Moran's I \u2248 ", round(moran_I, 2), ").\n",
       "   Model missing local spatial structure.\n",
-      "   Recommended: add a local SPDE component, refine mesh resolucion (smaller max.edges), or include missing covariates."
+      "   Recommended: add a local SPDE component, refine mesh resolution (smaller max.edges), or include missing covariates."
     ))
   }
   # posterior ≈ prior (weak data information)
@@ -1108,18 +1149,22 @@ utils::globalVariables(c(
 #' @noRd
 .signif_vars <- function(fit, scale_params_glo = NULL, scale_params_reg = NULL) {
   sf <- fit$summary.fixed
+  # summary.fixed can be NULL or have 0 rows x 0 columns when every covariate
+  # effect is a random (iid/copy) term; use the random-effect columns then.
+  if(is.null(sf)) sf <- data.frame()
 
   # recover GL-side and ordered_hierarchical regional-side iid covariates into Fixed effects
   gl_iid_names <- names(fit$summary.random)[grepl("GL$|RE_oh$", names(fit$summary.random))]
   if(length(gl_iid_names) > 0) {
     gl_iid_rows <- do.call(rbind, lapply(gl_iid_names, function(nm) {
       row <- fit$summary.random[[nm]]
-      cols <- intersect(colnames(sf), colnames(row))
+      cols <- if(ncol(sf) > 0) intersect(colnames(sf), colnames(row)) else setdiff(colnames(row), "ID")
       row[1, cols, drop = FALSE]
     }))
     rownames(gl_iid_rows) <- gl_iid_names
-    sf <- rbind(sf, gl_iid_rows)
+    sf <- if(nrow(sf) > 0) rbind(sf, gl_iid_rows) else gl_iid_rows
   }
+  if(nrow(sf) == 0) return(NULL)
 
   has_params <- !is.null(scale_params_glo) || !is.null(scale_params_reg)
 
@@ -1202,7 +1247,7 @@ utils::globalVariables(c(
 
   has_Sre <- "Sre" %in% names(fit$summary.random)
   has_Sshared <- "Sshared" %in% names(fit$summary.random)
-  has_covariates <- nrow(fit$summary.fixed) > 0
+  has_covariates <- isTRUE(NROW(fit$summary.fixed) > 0)
 
   # metadata
   species_name <- gsub("\\.", " ", species)
@@ -1346,7 +1391,7 @@ utils::globalVariables(c(
       }
     }, character(1))
     
-    cols_order <- c("coef", "coupling", "estimate", "sd", "2.5%", "97.5%", "signif", "tail_p")
+    cols_order <- c("coef", "Coupling", "estimate", "sd", "2.5%", "97.5%", "signif", "tail_p")
     cols_order <- intersect(cols_order, names(tbl_fixed))
     tbl_fixed <- tbl_fixed[, cols_order]
 
