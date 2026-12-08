@@ -1,5 +1,7 @@
+# Model fits with real INLA runs: heavy in memory and time, so they are skipped
+# on CI runners (they are killed) and run locally or on the cluster instead.
 test_that("regional-only and coupled architectures fit", {
-  skip_on_cran(); skip_if_not_installed("INLA")
+  skip_on_cran(); skip_on_ci(); skip_if_not_installed("INLA")
   sel <- get_sel(); mesh <- get_mesh(sel)
   expect_valid_fit(fit_mbm(sel, mesh, coupling.intercept = NULL, coupling.covariates = NULL, priors = pri_re))
   expect_valid_fit(fit_mbm(sel, mesh, coupling.intercept = "unpooled", coupling.covariates = "unpooled"))
@@ -9,7 +11,7 @@ test_that("regional-only and coupled architectures fit", {
 })
 
 test_that("ordered_hierarchical estimates the scaling factors", {
-  skip_on_cran(); skip_if_not_installed("INLA")
+  skip_on_cran(); skip_on_ci(); skip_if_not_installed("INLA")
   sel <- get_sel(); mesh <- get_mesh(sel)
   m <- fit_mbm(sel, mesh, coupling.intercept = "ordered_hierarchical", coupling.covariates = "ordered_hierarchical")
   expect_valid_fit(m)
@@ -23,7 +25,7 @@ test_that("ordered_hierarchical estimates the scaling factors", {
 })
 
 test_that("RW2 effects fit", {
-  skip_on_cran(); skip_if_not_installed("INLA")
+  skip_on_cran(); skip_on_ci(); skip_if_not_installed("INLA")
   sel <- get_sel(); mesh <- get_mesh(sel)
   v <- sel$Selected.Variables.Regional[1]
   ce <- list(regional = setNames(list(list(model = "rw2", u = 0.5, alpha = 0.01)), v), default = "linear")
@@ -32,7 +34,7 @@ test_that("RW2 effects fit", {
 })
 
 test_that("the same seed gives the same predictions", {
-  skip_on_cran(); skip_if_not_installed("INLA")
+  skip_on_cran(); skip_on_ci(); skip_if_not_installed("INLA")
   sel <- get_sel(); mesh <- get_mesh(sel)
   # Exact reproducibility also requires a single thread: with n.threads > 1 the
   # parallel reduction order varies and predictions differ in the 6th decimal.
@@ -42,7 +44,7 @@ test_that("the same seed gives the same predictions", {
 })
 
 test_that("projections, cross-validation, summary and plot work", {
-  skip_on_cran(); skip_if_not_installed("INLA")
+  skip_on_cran(); skip_on_ci(); skip_if_not_installed("INLA")
   sel <- get_sel(); mesh <- get_mesh(sel)
   m <- fit_mbm(sel, mesh, coupling.intercept = NULL, coupling.covariates = NULL, priors = pri_re,
                proj.new.env = TRUE, cv.folds = 2)
