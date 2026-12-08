@@ -1,6 +1,6 @@
 Package: sabinaMBM
 Title: An R package for Multiscale Bayesian Species Distribution Modelling using INLA
-Version: 0.1.1
+Version: 1.0.0
 Authors@R: c(
     person("Jennifer", "Morales-Barbero", , "j.moralesbarbero@gmail.com", role = c("aut", "cre"),
            comment = c(ORCID = "0000-0002-1508-9648")),
@@ -55,6 +55,8 @@ Imports:
     stats
 Suggests:
     sabinaNSDM,
-    mgcv
+    mgcv,
+    testthat (>= 3.0.0)
 Remotes:
     geoSABINA/sabinaNSDM
+Config/testthat/edition: 3
