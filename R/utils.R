@@ -84,7 +84,7 @@ utils::globalVariables(c(
   vars_glo <- if (!is.null(sp_covglo)) names(sp_covglo) else character(0)
   vars_reg <- if (!is.null(sp_covreg)) names(sp_covreg) else character(0)
 
-  # unified variables (shared + coupled with scale_decomposed or bayesian_feedback)
+  # unified variables (shared + coupled with scale_decomposed, bayesian_feedback, nested_shrinkage or ordered_hierarchical)
   # Use global statistics for both rasters. X_GL and X_RE in the same Z-space, eliminating COS artifacts in cross-scale coefficient transfer.
   for (v in unified_vars) {
     if (!(v %in% vars_glo)) {
@@ -248,7 +248,7 @@ utils::globalVariables(c(
            cmpglobal <- c(cmpglobal,
                            paste0(X, "GL(main = rep(1L, nrow(.data.)), model = 'iid', weights = as.numeric(terra::extract(", spobjglo,
                               ", sf::st_transform(.data., terra::crs(", spobjglo,
-                              ")), method = 'bilinear', ID = FALSE)[['", X, "']]), hyper = list(prec = list(initial = log(0.001), fixed = TRUE)))"))
+                              ")), ID = FALSE)[['", X, "']]), hyper = list(prec = list(initial = log(0.001), fixed = TRUE)))"))
         } else {
           cmpglobal <- c(cmpglobal,
                          paste0(X, "GL(main = ", spobjglo, ", main_layer = '", X, "', model = 'linear')"))
