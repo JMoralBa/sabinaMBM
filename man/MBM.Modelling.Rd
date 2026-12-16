@@ -31,7 +31,7 @@ MBM.Modelling(
 \item{coupling.intercept}{Character. Controls how the regional intercept inherits information from the global intercept. Options:
 \itemize{
 \item \code{"unpooled"} (default): Independent intercepts (no borrowing of strength).
-\item \code{"ordered_hierarchical"}: Regional intercept borrows strength from the global (Zhou & Bradley, 2024).
+\item \code{"ordered_hierarchical"}: Regional intercept borrows strength from the global (Zhou & Bradley, 2024). With background points at both scales, each intercept includes the offset \code{log(presences/background)} of its dataset, so that the copy parameter compares intercepts corrected for the presence:background ratio, as in \code{"bayesian_feedback"}. No offset is applied with real absences.
 \item \code{"bayesian_feedback"}: Sequential updating using global posterior as regional prior via moment matching (mean and precision). A warning is issued if the global posterior is strongly skewed (|skewness| > 1), as moment matching may be unreliable in that case. See Figueira et al. (2024).
 \item \code{NULL}: Regional-only model (no global component).
 }}

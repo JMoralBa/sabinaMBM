@@ -14,7 +14,7 @@
 #' @param coupling.intercept Character. Controls how the regional intercept inherits information from the global intercept. Options:
 #'   \itemize{
 #'     \item \code{"unpooled"} (default): Independent intercepts (no borrowing of strength).
-#'     \item \code{"ordered_hierarchical"}: Regional intercept borrows strength from the global (Zhou & Bradley, 2024).
+#'     \item \code{"ordered_hierarchical"}: Regional intercept borrows strength from the global (Zhou & Bradley, 2024). With background points at both scales, each intercept includes the offset \code{log(presences/background)} of its dataset, so that the copy parameter compares intercepts corrected for the presence:background ratio, as in \code{"bayesian_feedback"}. No offset is applied with real absences.
 #'     \item \code{"bayesian_feedback"}: Sequential updating using global posterior as regional prior via moment matching (mean and precision). A warning is issued if the global posterior is strongly skewed (|skewness| > 1), as moment matching may be unreliable in that case. See Figueira et al. (2024).
 #'     \item \code{NULL}: Regional-only model (no global component).
 #'   }
@@ -494,6 +494,21 @@ if (!is.null(jmbm_obj$Selected.Variables.Global) && length(jmbm_obj$Selected.Var
 
   # background vs real absences flag, used by .bf_intercept_offset
   bf_uses_background <- is.null(jmbm_obj$Absences.XY.Global) && is.null(jmbm_obj$Absences.XY.Regional)
+  mixed_response <- xor(is.null(jmbm_obj$Absences.XY.Global), is.null(jmbm_obj$Absences.XY.Regional))
+  if(mixed_response && !is.null(coupling.intercept) && coupling.intercept %in% c("ordered_hierarchical", "bayesian_feedback")) {
+    .warn(paste0("One scale uses real absences and the other background points, so the global and regional intercepts ",
+                 "are not on the same scale and no offset is applied. Consider coupling.intercept = 'unpooled'."))
+  }
+
+  # presence:background offset for the ordered_hierarchical intercept
+  oh_offset <- !is.null(coupling.intercept) && coupling.intercept == "ordered_hierarchical" && bf_uses_background
+  oh_offset_terms <- NULL
+  if(oh_offset) {
+    off_glo <- log(sum(pp_glo$resp == 1L) / sum(pp_glo$resp == 0L))
+    off_reg <- log(sum(pp_reg$resp == 1L) / sum(pp_reg$resp == 0L))
+    oh_offset_terms <- c(sprintf("IGlobalOffset(rep(%.12f, nrow(.data.)), model = 'offset')", off_glo),
+                         sprintf("IRegionalOffset(rep(%.12f, nrow(.data.)), model = 'offset')", off_reg))
+  }
 
   ## SPDE domain definition
   pred_sf <- sf::st_as_sf(terra::as.points(sp_covreg, values = TRUE))
@@ -589,6 +604,7 @@ if (!is.null(jmbm_obj$Selected.Variables.Global) && length(jmbm_obj$Selected.Var
   # component formula (intercept + spataial + Sshared + fcovs
   cmp <- c(
     base_intercepts,
+    oh_offset_terms,
     if(has_Sre) "Sre(geometry, model = matern_loc)" else NULL,
     if(has_Sshared) "Sshared(main = geometry, model = matern_shared)" else NULL,
     cmp_cov$cmp   # bio1GL(), bio1RE(),...
@@ -612,9 +628,9 @@ if (!is.null(jmbm_obj$Selected.Variables.Global) && length(jmbm_obj$Selected.Var
   rhs_glo <- if(is.null(coupling.intercept)) {
     NULL  # no for regional-only
   } else {
-    paste0("IGlobal", f_Sshared, .opt_plus(cmp_cov$like$fglobal))
+    paste0(if(oh_offset) "IGlobalOffset + " else "", "IGlobal", f_Sshared, .opt_plus(cmp_cov$like$fglobal))
   }
-  rhs_reg <- paste0("IRegional", f_Sshared, f_Sre, .opt_plus(cmp_cov$like$fregional))
+  rhs_reg <- paste0(if(oh_offset) "IRegionalOffset + " else "", "IRegional", f_Sshared, f_Sre, .opt_plus(cmp_cov$like$fregional))
 
   # likelihoods
   liks <- .build_likelihoods(fam, lnk, rhs_glo, rhs_reg,
@@ -624,6 +640,7 @@ if (!is.null(jmbm_obj$Selected.Variables.Global) && length(jmbm_obj$Selected.Var
   lik_reg <- liks$lik_reg
 
   eta_terms <- c(
+    if(oh_offset) "IRegionalOffset" else NULL,
     "IRegional",
     if(has_Sshared) "Sshared" else NULL,
     if(has_Sre) "Sre" else NULL,
