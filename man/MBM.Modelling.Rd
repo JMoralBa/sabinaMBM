@@ -48,7 +48,7 @@ MBM.Modelling(
 
 \item{spde.mesh}{An \code{inla.mesh} object created externally with \code{create_mesh()}. Required if any spatial field (S_shared or S_re) is used. If \code{NULL} (default), the model runs without spatial structure.}
 
-\item{regional.pcprior.range}{Numeric vector of length 2. PC-prior for the range of the local residual field S_re (regional predictor only). If \code{NULL} (and \code{shared.pcprior.range} is also \code{NULL}), no spatial fields are used. Providing \code{shared.pcprior.range} without \code{regional.pcprior.range} raises an error.}
+\item{regional.pcprior.range}{Numeric vector of length 2. PC-prior for the range of the local residual field S_re (regional predictor only). If \code{NULL} (and \code{shared.pcprior.range} is also \code{NULL}), no spatial fields are used. \code{shared.pcprior.range} can be given without \code{regional.pcprior.range} (S_shared only), except in a regional-only model (\code{coupling.intercept = NULL}), where S_shared raises an error.}
 
 \item{regional.pcprior.sigma}{Numeric vector of length 2. PC-prior for the marginal standard deviation of S_re.}
 
@@ -96,7 +96,7 @@ SPDE structure and priors:
 \item Both \code{NULL}: no spatial fields; purely covariate-driven model.
 \item Only \code{regional.pcprior.*}: S_re only, in the regional predictor.
 \item Both specified: S_shared (enters both global and regional predictors with weight 1) + S_re (regional only).
-\item Only \code{shared.pcprior.*}: not allowed (raises an error).
+\item Only \code{shared.pcprior.*}: S_shared only; not allowed in a regional-only model (\code{coupling.intercept = NULL}).
 }
 \item S_shared is a broad-scale Matern GRF estimated jointly from both likelihoods, capturing shared biogeographic autocorrelation not explained by covariates. It enters both \eqn{\eta_{GL}} and \eqn{\eta_{RE}} with fixed weight 1 (no scaling coefficient).
 \item S_re is a fine-scale Matern GRF in the regional predictor only, capturing residual local autocorrelation.

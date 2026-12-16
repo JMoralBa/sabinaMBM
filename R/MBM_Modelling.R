@@ -8,7 +8,7 @@
 #' @param spde.mesh An \code{inla.mesh} object created externally with \code{create_mesh()}. Required if any spatial field (S_shared or S_re) is used. If \code{NULL} (default), the model runs without spatial structure.
 #' @param shared.pcprior.range Numeric vector of length 2. PC-prior for the range of the shared spatial field S_shared, e.g. \code{c(10, 0.01)} means P(range < 10) = 0.01. Must be substantially larger than \code{regional.pcprior.range} to ensure scale separation (Bakka et al., 2018). If \code{NULL} (and \code{regional.pcprior.range} is also \code{NULL}), no spatial fields are used.
 #' @param shared.pcprior.sigma Numeric vector of length 2. PC-prior for the marginal standard deviation of S_shared, e.g. \code{c(1, 0.01)} means P(sigma > 1) = 0.01. For multi-scale separation, set \code{shared.pcprior.sigma[1]} substantially higher than \code{regional.pcprior.sigma[1]} (e.g., c(1, 0.01) vs c(0.5, 0.01)).
-#' @param regional.pcprior.range Numeric vector of length 2. PC-prior for the range of the local residual field S_re (regional predictor only). If \code{NULL} (and \code{shared.pcprior.range} is also \code{NULL}), no spatial fields are used. Providing \code{shared.pcprior.range} without \code{regional.pcprior.range} raises an error.
+#' @param regional.pcprior.range Numeric vector of length 2. PC-prior for the range of the local residual field S_re (regional predictor only). If \code{NULL} (and \code{shared.pcprior.range} is also \code{NULL}), no spatial fields are used. \code{shared.pcprior.range} can be given without \code{regional.pcprior.range} (S_shared only), except in a regional-only model (\code{coupling.intercept = NULL}), where S_shared raises an error.
 #' @param regional.pcprior.sigma Numeric vector of length 2. PC-prior for the marginal standard deviation of S_re.
 #' @param covariate.effects Optional named list controlling the functional form of covariate effects. If \code{NULL} (default), all effects are linear. Accepts entries \code{"global"}, \code{"regional"}, and/or \code{"default"}, each set to \code{"linear"}, \code{"drop"}, \code{"rw2"} (non-linear RW2 with PC prior \code{u = 0.5}, \code{alpha = 0.01}), or \code{list(model = "rw2", u = ..., alpha = ...)} for custom PC prior parameters.
 #' @param coupling.intercept Character. Controls how the regional intercept inherits information from the global intercept. Options:
@@ -55,7 +55,7 @@
 #'   - Both \code{NULL}: no spatial fields; purely covariate-driven model.
 #'   - Only \code{regional.pcprior.*}: S_re only, in the regional predictor.
 #'   - Both specified: S_shared (enters both global and regional predictors with weight 1) + S_re (regional only).
-#'   - Only \code{shared.pcprior.*}: not allowed (raises an error).
+#'   - Only \code{shared.pcprior.*}: S_shared only; not allowed in a regional-only model (\code{coupling.intercept = NULL}).
 #' - S_shared is a broad-scale Matern GRF estimated jointly from both likelihoods, capturing shared biogeographic autocorrelation not explained by covariates. It enters both \eqn{\eta_{GL}} and \eqn{\eta_{RE}} with fixed weight 1 (no scaling coefficient).
 #' - S_re is a fine-scale Matern GRF in the regional predictor only, capturing residual local autocorrelation.
 #' - To avoid double-smoothing, \code{shared.pcprior.range[1]} should be at least 3x \code{regional.pcprior.range[1]} (Bakka et al., 2018).
