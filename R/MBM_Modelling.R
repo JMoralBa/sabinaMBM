@@ -918,7 +918,8 @@ if (!is.null(jmbm_obj$Selected.Variables.Global) && length(jmbm_obj$Selected.Var
     scale_params = scale_params,
     scale_params_glo = scale_params_glo,
     scale_params_reg = scale_params_reg,
-    has_spatial = !is.null(spde.mesh)
+    has_spatial = !is.null(spde.mesh),
+    seed = predict_seed
   )
 
 

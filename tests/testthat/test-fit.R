@@ -24,6 +24,19 @@ test_that("ordered_hierarchical estimates the scaling factors", {
   expect_false(all(abs(means - 1) < 1e-8))
 })
 
+test_that("nested_shrinkage reports implied regional coefficients", {
+  skip_on_cran(); skip_on_ci(); skip_if_not_installed("INLA")
+  sel <- get_sel(); mesh <- get_mesh(sel)
+  m <- fit_mbm(sel, mesh, coupling.intercept = "unpooled", coupling.covariates = "nested_shrinkage")
+  fe <- m$Summary[["Fixed effects"]]
+  imp <- fe[grepl("RE_implied$", fe$coef), ]
+  shared <- intersect(sel$Selected.Variables.Global, sel$Selected.Variables.Regional)
+  expect_equal(nrow(imp), length(shared))
+  expect_true(all(is.finite(imp$estimate)))
+  expect_true(all(imp$`2.5%` <= imp$estimate & imp$estimate <= imp$`97.5%`))
+  expect_true(all(imp$Coupling == "nested_shrinkage"))
+})
+
 test_that("RW2 effects fit", {
   skip_on_cran(); skip_on_ci(); skip_if_not_installed("INLA")
   sel <- get_sel(); mesh <- get_mesh(sel)

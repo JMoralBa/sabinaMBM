@@ -1229,9 +1229,55 @@ utils::globalVariables(c(
 # -----------------------------
 
 
+#' implied regional coefficient under nested_shrinkage (beta_GL + delta), per unit of X
+#' @noRd
+.nested_implied_rows <- function(fit, vars, scale_params_glo, n = 1000, seed = 0L) {
+  if(length(vars) == 0) return(NULL)
+  sel <- list()
+  for(v in vars) {
+    sel[[paste0(v, "GL")]] <- 1L
+    sel[[paste0(v, "_delta")]] <- 1L
+  }
+  nthr <- if(seed != 0L) "1:1" else NULL
+  smp <- tryCatch(
+    do.call(INLA::inla.posterior.sample,
+            c(list(n = n, result = fit, selection = sel, add.names = TRUE, seed = seed),
+              if(!is.null(nthr)) list(num.threads = nthr))),
+    error = function(e) {
+      .warn(paste0("Implied regional coefficients (nested_shrinkage) not computed: ", conditionMessage(e)))
+      NULL
+    })
+  if(is.null(smp)) return(NULL)
+  lat <- rownames(smp[[1]]$latent)
+  rows <- lapply(vars, function(v) {
+    i_gl <- which(lat == paste0(v, "GL:1"))
+    i_dl <- which(lat == paste0(v, "_delta:1"))
+    s_gl <- scale_params_glo[[v]]$sd
+    if(length(i_gl) != 1 || length(i_dl) != 1 || is.null(s_gl) || !is.finite(s_gl) || s_gl <= 0) return(NULL)
+    b <- vapply(smp, function(x) x$latent[i_gl, 1] + x$latent[i_dl, 1], numeric(1)) / s_gl
+    q <- stats::quantile(b, c(0.025, 0.975), names = FALSE)
+    data.frame(coef = paste0(v, "RE_implied"),
+               estimate = round(mean(b), 6),
+               sd = round(stats::sd(b), 6),
+               `2.5%` = round(q[1], 6),
+               `97.5%` = round(q[2], 6),
+               signif = if(q[1] * q[2] > 0) "***" else "",
+               tail_p = 2 * min(mean(b > 0), mean(b < 0)),
+               row.names = NULL,
+               check.names = FALSE)
+  })
+  rows <- rows[!vapply(rows, is.null, logical(1))]
+  if(length(rows) == 0) return(NULL)
+  do.call(rbind, rows)
+}
+
+
+# -----------------------------
+
+
 #' prepare summary
 #' @noRd
-.jmbm_generate_summary <- function(fit, species, fam, lnk, coupling.intercept, coupling.covariates, diag_block, cv_res=NULL, vg=NULL, vr=NULL, scale_params=NULL, scale_params_glo=NULL, scale_params_reg=NULL, has_spatial=FALSE) {
+.jmbm_generate_summary <- function(fit, species, fam, lnk, coupling.intercept, coupling.covariates, diag_block, cv_res=NULL, vg=NULL, vr=NULL, scale_params=NULL, scale_params_glo=NULL, scale_params_reg=NULL, has_spatial=FALSE, seed=0L) {
   
   fmt_val <- function(x, digits = 3) {
     if(is.null(x) || length(x) == 0) return("\u2014")
@@ -1380,7 +1426,16 @@ utils::globalVariables(c(
   if(is.null(tbl_fixed) || !nrow(tbl_fixed)) {
     tbl_fixed <- data.frame(Term = "No significant covariates detected")
   } else {
-    base_vars <- gsub("GL$|RE$", "", tbl_fixed$coef)
+    nested_vars <- intersect(vg, vr)
+    nested_vars <- nested_vars[vapply(nested_vars, function(v) {
+      identical(.resolve_coupling_predictor(v, coupling.covariates, vg, vr), "nested_shrinkage")
+    }, logical(1))]
+    implied_rows <- .nested_implied_rows(fit, nested_vars, scale_params_glo, seed = seed)
+    if(!is.null(implied_rows)) {
+      implied_rows <- implied_rows[, intersect(names(tbl_fixed), names(implied_rows)), drop = FALSE]
+      tbl_fixed <- rbind(tbl_fixed[, names(implied_rows), drop = FALSE], implied_rows)
+    }
+    base_vars <- gsub("GL$|RE$|RE_oh$|RE_implied$|GL_glo_res$|RE_reg_anom$", "", tbl_fixed$coef)
     
     # which coupling?
     tbl_fixed$Coupling <- vapply(base_vars, function(v) {
@@ -1396,7 +1451,7 @@ utils::globalVariables(c(
     tbl_fixed <- tbl_fixed[, cols_order]
 
     is_gl <- grepl("GL$|GL_glo_res$", tbl_fixed$coef)
-    base_n <- gsub("GL$|GL_glo_res$|RE$|RE_oh$|RE_reg_anom$", "", tbl_fixed$coef)
+    base_n <- gsub("GL$|GL_glo_res$|RE$|RE_oh$|RE_implied$|RE_reg_anom$", "", tbl_fixed$coef)
     idx_gl <- which( is_gl)[order(base_n[ is_gl])]
     idx_re <- which(!is_gl)[order(base_n[!is_gl])]
       tbl_fixed <- tbl_fixed[c(idx_gl, idx_re), ]
