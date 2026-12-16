@@ -268,6 +268,12 @@ utils::globalVariables(c(
   cmpregional <- character(0)
   fregional <- character(0)
 
+  # nested_shrinkage: one sigma_delta shared by all nested covariates
+  nested_vars <- vr[vapply(vr, function(X) {
+    X %in% vg && .resolve_coupling_predictor(X, coupling.covariates, vg, vr) == "nested_shrinkage" &&
+      spec_reg[[X]]$model != "drop"
+  }, logical(1))]
+
   for(X in vr) {
     is_shared <- X %in% vg
     cp_mode <- if(is_shared) .resolve_coupling_predictor(X, coupling.covariates, vg, vr) else "unpooled"
@@ -295,7 +301,11 @@ utils::globalVariables(c(
     else if(cp_mode == "nested_shrinkage") {
       cmpregional <- c(cmpregional,
         paste0(X, "GL_copy_reg(main = rep(1L, nrow(.data.)), model = 'iid', weights = as.numeric(terra::extract(", spobjreg, ", .data., ID = FALSE)[['", X, "']]), copy = '", X, "GL', hyper = list(beta = list(fixed = TRUE, initial = 1)))"),
-        paste0(X, "_delta(main = rep(1L, nrow(.data.)), model = 'iid', weights = as.numeric(terra::extract(", spobjreg, ", .data., ID = FALSE)[['", X, "']]), ", slope_delta_prior, ")"))
+        if(match(X, nested_vars) == 1L) {
+          paste0(X, "_delta(main = rep(1L, nrow(.data.)), model = 'iid', mapper = inlabru::bru_mapper_index(", length(nested_vars), "L), weights = as.numeric(terra::extract(", spobjreg, ", .data., ID = FALSE)[['", X, "']]), ", slope_delta_prior, ")")
+        } else {
+          paste0(X, "_delta(main = rep(", match(X, nested_vars), "L, nrow(.data.)), copy = '", nested_vars[1], "_delta', weights = as.numeric(terra::extract(", spobjreg, ", .data., ID = FALSE)[['", X, "']]), hyper = list(beta = list(fixed = TRUE, initial = 1)))")
+        })
       fregional <- c(fregional, paste0(X, "GL_copy_reg"), paste0(X, "_delta"))
     }
 
@@ -764,11 +774,14 @@ utils::globalVariables(c(
   # nested_shrinkage
   rs_delta_names <- names(fit$summary.random)[grepl("^.+_delta$", names(fit$summary.random))]
   beta_pred_rs <- if(length(rs_delta_names) > 0) {
-    stats::setNames(lapply(rs_delta_names, function(nm) .mean_sd_str(fit$summary.random[[nm]])), rs_delta_names)
+    stats::setNames(lapply(seq_along(rs_delta_names), function(j) {
+      df <- fit$summary.random[[rs_delta_names[j]]]
+      .mean_sd_str(df[if(nrow(df) >= length(rs_delta_names)) j else 1L, , drop = FALSE])
+    }), rs_delta_names)
   } else NULL
   prec_pred_rs <- if(length(rs_delta_names) > 0 && !is.null(hyper)) {
     stats::setNames(lapply(rs_delta_names, function(nm) {
-      hp_name <- paste0("Precision for ", nm)
+      hp_name <- paste0("Precision for ", rs_delta_names[1])
       if(hp_name %in% rownames(hyper)) format_hyper(hp_name) else "\u2014"
     }), rs_delta_names)
   } else NULL
@@ -1233,10 +1246,17 @@ utils::globalVariables(c(
 #' @noRd
 .nested_implied_rows <- function(fit, vars, scale_params_glo, n = 1000, seed = 0L) {
   if(length(vars) == 0) return(NULL)
+  d_names <- sub("_delta$", "", grep("^.+_delta$", names(fit$summary.random), value = TRUE))
+  d_shared <- length(d_names) > 1L && nrow(fit$summary.random[[paste0(d_names[1], "_delta")]]) >= length(d_names)
+  delta_label <- function(v) {
+    if(d_shared) paste0(d_names[1], "_delta:", match(v, d_names)) else paste0(v, "_delta:1")
+  }
   sel <- list()
-  for(v in vars) {
-    sel[[paste0(v, "GL")]] <- 1L
-    sel[[paste0(v, "_delta")]] <- 1L
+  for(v in vars) sel[[paste0(v, "GL")]] <- 1L
+  if(d_shared) {
+    sel[[paste0(d_names[1], "_delta")]] <- seq_along(d_names)
+  } else {
+    for(v in vars) sel[[paste0(v, "_delta")]] <- 1L
   }
   nthr <- if(seed != 0L) "1:1" else NULL
   smp <- tryCatch(
@@ -1251,7 +1271,7 @@ utils::globalVariables(c(
   lat <- rownames(smp[[1]]$latent)
   rows <- lapply(vars, function(v) {
     i_gl <- which(lat == paste0(v, "GL:1"))
-    i_dl <- which(lat == paste0(v, "_delta:1"))
+    i_dl <- which(lat == delta_label(v))
     s_gl <- scale_params_glo[[v]]$sd
     if(length(i_gl) != 1 || length(i_dl) != 1 || is.null(s_gl) || !is.finite(s_gl) || s_gl <= 0) return(NULL)
     b <- vapply(smp, function(x) x$latent[i_gl, 1] + x$latent[i_dl, 1], numeric(1)) / s_gl

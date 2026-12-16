@@ -35,6 +35,7 @@ test_that("nested_shrinkage reports implied regional coefficients", {
   expect_true(all(is.finite(imp$estimate)))
   expect_true(all(imp$`2.5%` <= imp$estimate & imp$estimate <= imp$`97.5%`))
   expect_true(all(imp$Coupling == "nested_shrinkage"))
+  if(nrow(imp) > 1) expect_gt(stats::sd(imp$estimate), 0)
 })
 
 test_that("RW2 effects fit", {
