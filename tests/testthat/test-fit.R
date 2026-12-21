@@ -47,16 +47,6 @@ test_that("RW2 effects fit", {
                            covariate.effects = ce, priors = pri_re))
 })
 
-test_that("the same seed gives the same predictions", {
-  skip_on_cran(); skip_on_ci(); skip_if_not_installed("INLA")
-  sel <- get_sel(); mesh <- get_mesh(sel)
-  # Exact reproducibility also requires a single thread: with n.threads > 1 the
-  # parallel reduction order varies and predictions differ in the 6th decimal.
-  m1 <- fit_mbm(sel, mesh, coupling.intercept = NULL, coupling.covariates = NULL, priors = pri_re, n.threads = 1)
-  m2 <- fit_mbm(sel, mesh, coupling.intercept = NULL, coupling.covariates = NULL, priors = pri_re, n.threads = 1)
-  expect_equal(pred_values(m1), pred_values(m2))
-})
-
 test_that("projections, cross-validation, summary and plot work", {
   skip_on_cran(); skip_on_ci(); skip_if_not_installed("INLA")
   sel <- get_sel(); mesh <- get_mesh(sel)

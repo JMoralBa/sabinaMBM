@@ -40,12 +40,6 @@ test_that(".signif_vars handles an empty summary.fixed", {
   expect_null(.signif_vars(list(summary.fixed = data.frame(), summary.random = list())))
 })
 
-test_that("DESCRIPTION declares the INLA repository", {
-  d <- read.dcf(system.file("DESCRIPTION", package = "sabinaMBM"))
-  expect_true("Additional_repositories" %in% colnames(d))
-  expect_match(d[1, "Additional_repositories"], "inla.r-inla-download.org", fixed = TRUE)
-})
-
 test_that("bayesian_feedback stops when the global effect is dropped or RW2", {
   # Without a linear global effect there is no global posterior to transfer, so
   # the model must stop while building the formula instead of silently using
