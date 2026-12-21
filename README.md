@@ -16,7 +16,7 @@ Please reference the package as following:
 While the article is under review, please cite the preprint:
 
 <code> <i> 
-[J Morales-Barbero, V Gómez-Rubio, J Seoane, A Adde, T Goicolea, RG Mateo]. (2026). Multiscale Bayesian Species Distribution Modelling using INLA. Preprint. bioRxiv, https://doi.org/10.64898/2026.09.17.752384.
+xxx
 </code> </i>
 
 ## Installation
@@ -32,7 +32,7 @@ install.packages("INLA",
 # 2. remotes, then sabinaNSDM (used to prepare the input objects) and sabinaMBM
 install.packages("remotes")
 remotes::install_github("geoSABINA/sabinaNSDM")
-remotes::install_github("JMoralBa/sabinaMBM")
+remotes::install_github("xxx/sabinaMBM")
 ```
 
 The package requires R (>= 4.1.0).
@@ -52,7 +52,7 @@ The package requires R (>= 4.1.0).
 
 
 ## Tutorials
-- Worked example: Supporting Information S2 — https://www.biorxiv.org/content/10.64898/2026.09.17.752384v1.supplementary-material
+- Worked example: Supporting Information S2 — xxx
 
 
 ## Example
