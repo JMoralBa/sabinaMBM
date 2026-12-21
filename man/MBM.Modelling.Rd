@@ -31,7 +31,7 @@ MBM.Modelling(
 \item{coupling.intercept}{Character. Controls how the regional intercept inherits information from the global intercept. Options:
 \itemize{
 \item \code{"unpooled"} (default): Independent intercepts (no borrowing of strength).
-\item \code{"ordered_hierarchical"}: Regional intercept borrows strength from the global (Zhou & Bradley, 2024).
+\item \code{"ordered_hierarchical"}: Regional intercept borrows strength from the global (Zhou & Bradley, 2024). With background points at both scales, each intercept includes the offset \code{log(presences/background)} of its dataset, so that the copy parameter compares intercepts corrected for the presence:background ratio, as in \code{"bayesian_feedback"}. No offset is applied with real absences.
 \item \code{"bayesian_feedback"}: Sequential updating using global posterior as regional prior via moment matching (mean and precision). A warning is issued if the global posterior is strongly skewed (|skewness| > 1), as moment matching may be unreliable in that case. See Figueira et al. (2024).
 \item \code{NULL}: Regional-only model (no global component).
 }}
@@ -39,16 +39,16 @@ MBM.Modelling(
 \item{coupling.covariates}{Character or list. Controls how global and regional covariate effects are related. Options:
 \itemize{
 \item \code{"unpooled"} (default): Independent estimation of global and regional coefficients. No shared hyperparameter; not a hierarchical mechanism.
-\item \code{"nested_shrinkage"}: Additive hierarchical shrinkage model: \code{beta_RE = beta_GL + delta_RE}, where \code{beta_GL} is shared via INLA's \code{copy} mechanism (\code{beta} fixed at 1, i.e. an exact, non-estimated copy), and \code{delta_RE ~ N(0, sigma_delta^2)} with \code{sigma_delta} estimated via a PC-prior. The amount of cross-scale borrowing is learned from the data: \code{sigma_delta} shrinks toward zero when regional and global slopes agree, and grows when regional evidence supports a distinct slope, including a change of sign. Uses unified (global-based) Z-standardization so the shared coefficient has consistent meaning across scales (no raster resampling involved, only a shared scaling constant). Requires the variable to be present at both scales, a linear global effect, and a joint (non-sequential) model fit.
+\item \code{"nested_shrinkage"}: Additive hierarchical shrinkage model: \code{beta_RE = beta_GL + delta_RE}, where \code{beta_GL} is shared via INLA's \code{copy} mechanism (\code{beta} fixed at 1, i.e. an exact, non-estimated copy), and \code{delta_RE ~ N(0, sigma_delta^2)} with \code{sigma_delta} estimated via a PC-prior. A single \code{sigma_delta} is shared by all covariates coupled with \code{"nested_shrinkage"}. The amount of cross-scale borrowing is learned from the data: \code{sigma_delta} shrinks toward zero when regional and global slopes agree, and grows when regional evidence supports a distinct slope, including a change of sign. Uses unified (global-based) Z-standardization so the shared coefficient has consistent meaning across scales (no raster resampling involved, only a shared scaling constant). Requires the variable to be present at both scales, a linear global effect, and a joint (non-sequential) model fit.
 \item \code{"ordered_hierarchical"}: Multiplicative hierarchical coupling: \code{beta_RE = beta_copy * beta_GL}, via INLA's \code{copy} mechanism with \code{beta} freely estimated (Krainski et al., 2019; conceptual precedent in shared-component models, Knorr-Held & Best, 2001). Uses unified (global-based) Z-standardization, as above. Requires the variable to be present at both scales and a linear global effect.
 \item \code{"scale_decomposed"}: NOT a hierarchical coupling mechanism (no shared hyperparameter between global and regional coefficients). Shared covariates are decomposed into a large-scale trend (\code{X_glo_res = X_glo resampled}) and a small-scale anomaly (\code{X_reg_anom = X_reg - X_glo}), each with its own independent coefficient, following Cressie & Wikle (2011) and Zhou & Bradley (2024). Serves the multiscale objective via covariate orthogonalization rather than coefficient partial-pooling. In the output, coefficients are named \code{XGL_glo_res} and \code{XRE_reg_anom}. Projection to new scenarios is not supported, because the large-scale component would require global scenario layers.
 \item \code{"bayesian_feedback"}: Sequential updating using global posteriors as regional priors via moment matching (Figueira et al., 2024).
-\item \code{NULL}: Regional-only covariate effects; global covariates are excluded from the regional predictor entirely. No shared spatial fields (S_shared).
+\item \code{NULL}: Equivalent to \code{"unpooled"} (independent global and regional coefficients). For a regional-only model, use \code{coupling.intercept = NULL}.
 }}
 
 \item{spde.mesh}{An \code{inla.mesh} object created externally with \code{create_mesh()}. Required if any spatial field (S_shared or S_re) is used. If \code{NULL} (default), the model runs without spatial structure.}
 
-\item{regional.pcprior.range}{Numeric vector of length 2. PC-prior for the range of the local residual field S_re (regional predictor only). If \code{NULL} (and \code{shared.pcprior.range} is also \code{NULL}), no spatial fields are used. Providing \code{shared.pcprior.range} without \code{regional.pcprior.range} raises an error.}
+\item{regional.pcprior.range}{Numeric vector of length 2. PC-prior for the range of the local residual field S_re (regional predictor only). If \code{NULL} (and \code{shared.pcprior.range} is also \code{NULL}), no spatial fields are used. \code{shared.pcprior.range} can be given without \code{regional.pcprior.range} (S_shared only), except in a regional-only model (\code{coupling.intercept = NULL}), where S_shared raises an error.}
 
 \item{regional.pcprior.sigma}{Numeric vector of length 2. PC-prior for the marginal standard deviation of S_re.}
 
@@ -96,7 +96,7 @@ SPDE structure and priors:
 \item Both \code{NULL}: no spatial fields; purely covariate-driven model.
 \item Only \code{regional.pcprior.*}: S_re only, in the regional predictor.
 \item Both specified: S_shared (enters both global and regional predictors with weight 1) + S_re (regional only).
-\item Only \code{shared.pcprior.*}: not allowed (raises an error).
+\item Only \code{shared.pcprior.*}: S_shared only; not allowed in a regional-only model (\code{coupling.intercept = NULL}).
 }
 \item S_shared is a broad-scale Matern GRF estimated jointly from both likelihoods, capturing shared biogeographic autocorrelation not explained by covariates. It enters both \eqn{\eta_{GL}} and \eqn{\eta_{RE}} with fixed weight 1 (no scaling coefficient).
 \item S_re is a fine-scale Matern GRF in the regional predictor only, capturing residual local autocorrelation.

@@ -39,8 +39,8 @@ summary.jmbm.inlabru <- function(object, ...) {
         cat(" Copy \u03b2 (varGL \u2192 varRE_oh): per-variable scaling coefficient of the",
             "ordered-hierarchical covariate constraint.")
       if (has_rs_delta)
-        cat(" Random slope \u03b4: regional deviation from \u03b2GL in native Z-scale of X_RE",
-            "(NOT back-transformed). Implied regional effect = (\u03b2GL_Z + \u03b4_Z) / \u03c3_RE.",
+        cat(" Random slope \u03b4: regional deviation from \u03b2GL on the unified Z-scale of X (global mean and sigma)",
+            "(NOT back-transformed). Implied regional effect per unit of X = \u03b2GL + \u03b4 / \u03c3_GL.",
             "Precision row: IID prior precision on \u03b4; higher = stronger shrinkage toward \u03b2GL.")
       cat("\n\n")
     }
@@ -48,7 +48,7 @@ summary.jmbm.inlabru <- function(object, ...) {
   fe <- S$`Fixed effects`
   if (!is.null(fe) && nrow(fe) > 0 && "coef" %in% names(fe)) {
     cat("------ Fixed effects ------\n")
-    is_regional <- fe$coef == "IRegional" | grepl("RE($|_oh$|_reg_anom$)", fe$coef)
+    is_regional <- fe$coef == "IRegional" | grepl("RE($|_oh$|_implied$|_reg_anom$)", fe$coef)
     fe_gl <- fe[!is_regional, , drop = FALSE]
     fe_re <- fe[ is_regional, , drop = FALSE]
     if (nrow(fe_gl) > 0) {
@@ -64,15 +64,18 @@ summary.jmbm.inlabru <- function(object, ...) {
     has_oh <- any(grepl("_oh$",       fe$coef))
     has_glo_res <- any(grepl("_glo_res$",  fe$coef))
     has_reg_ano <- any(grepl("_reg_anom$", fe$coef))
+    has_implied <- any(grepl("_implied$", fe$coef))
     cat("\n")
-    if (has_oh || has_glo_res || has_reg_ano) {
+    if (has_oh || has_glo_res || has_reg_ano || has_implied) {
       cat("  Note: GL = global scale; RE = regional scale;",
-          "_oh = ordered-hierarchical constraint (beta_RE ~ N(1, 0.5^2), native Z-scale);",
-          "_glo_res = large-scale macro-trend (scale-decomposed, unified Z-scale);",
-          "_reg_anom = fine-scale anomaly (scale-decomposed, unified Z-scale).",
+          "_oh = regional effect under ordered_hierarchical (beta_RE = beta_copy * beta_GL, beta_copy ~ N(1, 0.5^2));",
+          "_glo_res = large-scale macro-trend (scale-decomposed);",
+          "_reg_anom = fine-scale anomaly (scale-decomposed);",
+          "_implied = implied regional effect under nested_shrinkage (beta_GL + delta, from posterior samples).",
           "\n  Coefficients are back-transformed to original covariate units (effect per unit of X).",
-          "\n  Variables with scale_decomposed or bayesian_feedback coupling use global sigma (sigma_GL)",
-          "as the standardization denominator; all other variables use their native sigma.\n")
+          "\n  Shared variables coupled with ordered_hierarchical, nested_shrinkage, scale_decomposed or",
+          "bayesian_feedback are standardized with the global mean and sigma (sigma_GL) at both scales;",
+          "all other variables use the mean and sigma of their own scale.\n")
     } else {
       cat("  Note: GL = global scale; RE = regional scale.",
           "\n  Coefficients are back-transformed to original covariate units (effect per unit of X).\n")

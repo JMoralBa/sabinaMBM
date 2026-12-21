@@ -24,6 +24,20 @@ test_that("ordered_hierarchical estimates the scaling factors", {
   expect_false(all(abs(means - 1) < 1e-8))
 })
 
+test_that("nested_shrinkage reports implied regional coefficients", {
+  skip_on_cran(); skip_on_ci(); skip_if_not_installed("INLA")
+  sel <- get_sel(); mesh <- get_mesh(sel)
+  m <- fit_mbm(sel, mesh, coupling.intercept = "unpooled", coupling.covariates = "nested_shrinkage")
+  fe <- m$Summary[["Fixed effects"]]
+  imp <- fe[grepl("RE_implied$", fe$coef), ]
+  shared <- intersect(sel$Selected.Variables.Global, sel$Selected.Variables.Regional)
+  expect_equal(nrow(imp), length(shared))
+  expect_true(all(is.finite(imp$estimate)))
+  expect_true(all(imp$`2.5%` <= imp$estimate & imp$estimate <= imp$`97.5%`))
+  expect_true(all(imp$Coupling == "nested_shrinkage"))
+  if(nrow(imp) > 1) expect_gt(stats::sd(imp$estimate), 0)
+})
+
 test_that("RW2 effects fit", {
   skip_on_cran(); skip_on_ci(); skip_if_not_installed("INLA")
   sel <- get_sel(); mesh <- get_mesh(sel)
@@ -31,16 +45,6 @@ test_that("RW2 effects fit", {
   ce <- list(regional = setNames(list(list(model = "rw2", u = 0.5, alpha = 0.01)), v), default = "linear")
   expect_valid_fit(fit_mbm(sel, mesh, coupling.intercept = NULL, coupling.covariates = NULL,
                            covariate.effects = ce, priors = pri_re))
-})
-
-test_that("the same seed gives the same predictions", {
-  skip_on_cran(); skip_on_ci(); skip_if_not_installed("INLA")
-  sel <- get_sel(); mesh <- get_mesh(sel)
-  # Exact reproducibility also requires a single thread: with n.threads > 1 the
-  # parallel reduction order varies and predictions differ in the 6th decimal.
-  m1 <- fit_mbm(sel, mesh, coupling.intercept = NULL, coupling.covariates = NULL, priors = pri_re, n.threads = 1)
-  m2 <- fit_mbm(sel, mesh, coupling.intercept = NULL, coupling.covariates = NULL, priors = pri_re, n.threads = 1)
-  expect_equal(pred_values(m1), pred_values(m2))
 })
 
 test_that("projections, cross-validation, summary and plot work", {

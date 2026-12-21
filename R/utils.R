@@ -84,7 +84,7 @@ utils::globalVariables(c(
   vars_glo <- if (!is.null(sp_covglo)) names(sp_covglo) else character(0)
   vars_reg <- if (!is.null(sp_covreg)) names(sp_covreg) else character(0)
 
-  # unified variables (shared + coupled with scale_decomposed or bayesian_feedback)
+  # unified variables (shared + coupled with scale_decomposed, bayesian_feedback, nested_shrinkage or ordered_hierarchical)
   # Use global statistics for both rasters. X_GL and X_RE in the same Z-space, eliminating COS artifacts in cross-scale coefficient transfer.
   for (v in unified_vars) {
     if (!(v %in% vars_glo)) {
@@ -248,7 +248,7 @@ utils::globalVariables(c(
            cmpglobal <- c(cmpglobal,
                            paste0(X, "GL(main = rep(1L, nrow(.data.)), model = 'iid', weights = as.numeric(terra::extract(", spobjglo,
                               ", sf::st_transform(.data., terra::crs(", spobjglo,
-                              ")), method = 'bilinear', ID = FALSE)[['", X, "']]), hyper = list(prec = list(initial = log(0.001), fixed = TRUE)))"))
+                              ")), ID = FALSE)[['", X, "']]), hyper = list(prec = list(initial = log(0.001), fixed = TRUE)))"))
         } else {
           cmpglobal <- c(cmpglobal,
                          paste0(X, "GL(main = ", spobjglo, ", main_layer = '", X, "', model = 'linear')"))
@@ -267,6 +267,12 @@ utils::globalVariables(c(
   # regional components 
   cmpregional <- character(0)
   fregional <- character(0)
+
+  # nested_shrinkage: one sigma_delta shared by all nested covariates
+  nested_vars <- vr[vapply(vr, function(X) {
+    X %in% vg && .resolve_coupling_predictor(X, coupling.covariates, vg, vr) == "nested_shrinkage" &&
+      spec_reg[[X]]$model != "drop"
+  }, logical(1))]
 
   for(X in vr) {
     is_shared <- X %in% vg
@@ -295,7 +301,11 @@ utils::globalVariables(c(
     else if(cp_mode == "nested_shrinkage") {
       cmpregional <- c(cmpregional,
         paste0(X, "GL_copy_reg(main = rep(1L, nrow(.data.)), model = 'iid', weights = as.numeric(terra::extract(", spobjreg, ", .data., ID = FALSE)[['", X, "']]), copy = '", X, "GL', hyper = list(beta = list(fixed = TRUE, initial = 1)))"),
-        paste0(X, "_delta(main = rep(1L, nrow(.data.)), model = 'iid', weights = as.numeric(terra::extract(", spobjreg, ", .data., ID = FALSE)[['", X, "']]), ", slope_delta_prior, ")"))
+        if(match(X, nested_vars) == 1L) {
+          paste0(X, "_delta(main = rep(1L, nrow(.data.)), model = 'iid', mapper = inlabru::bru_mapper_index(", length(nested_vars), "L), weights = as.numeric(terra::extract(", spobjreg, ", .data., ID = FALSE)[['", X, "']]), ", slope_delta_prior, ")")
+        } else {
+          paste0(X, "_delta(main = rep(", match(X, nested_vars), "L, nrow(.data.)), copy = '", nested_vars[1], "_delta', weights = as.numeric(terra::extract(", spobjreg, ", .data., ID = FALSE)[['", X, "']]), hyper = list(beta = list(fixed = TRUE, initial = 1)))")
+        })
       fregional <- c(fregional, paste0(X, "GL_copy_reg"), paste0(X, "_delta"))
     }
 
@@ -764,11 +774,14 @@ utils::globalVariables(c(
   # nested_shrinkage
   rs_delta_names <- names(fit$summary.random)[grepl("^.+_delta$", names(fit$summary.random))]
   beta_pred_rs <- if(length(rs_delta_names) > 0) {
-    stats::setNames(lapply(rs_delta_names, function(nm) .mean_sd_str(fit$summary.random[[nm]])), rs_delta_names)
+    stats::setNames(lapply(seq_along(rs_delta_names), function(j) {
+      df <- fit$summary.random[[rs_delta_names[j]]]
+      .mean_sd_str(df[if(nrow(df) >= length(rs_delta_names)) j else 1L, , drop = FALSE])
+    }), rs_delta_names)
   } else NULL
   prec_pred_rs <- if(length(rs_delta_names) > 0 && !is.null(hyper)) {
     stats::setNames(lapply(rs_delta_names, function(nm) {
-      hp_name <- paste0("Precision for ", nm)
+      hp_name <- paste0("Precision for ", rs_delta_names[1])
       if(hp_name %in% rownames(hyper)) format_hyper(hp_name) else "\u2014"
     }), rs_delta_names)
   } else NULL
@@ -1229,9 +1242,62 @@ utils::globalVariables(c(
 # -----------------------------
 
 
+#' implied regional coefficient under nested_shrinkage (beta_GL + delta), per unit of X
+#' @noRd
+.nested_implied_rows <- function(fit, vars, scale_params_glo, n = 1000, seed = 0L) {
+  if(length(vars) == 0) return(NULL)
+  d_names <- sub("_delta$", "", grep("^.+_delta$", names(fit$summary.random), value = TRUE))
+  d_shared <- length(d_names) > 1L && nrow(fit$summary.random[[paste0(d_names[1], "_delta")]]) >= length(d_names)
+  delta_label <- function(v) {
+    if(d_shared) paste0(d_names[1], "_delta:", match(v, d_names)) else paste0(v, "_delta:1")
+  }
+  sel <- list()
+  for(v in vars) sel[[paste0(v, "GL")]] <- 1L
+  if(d_shared) {
+    sel[[paste0(d_names[1], "_delta")]] <- seq_along(d_names)
+  } else {
+    for(v in vars) sel[[paste0(v, "_delta")]] <- 1L
+  }
+  nthr <- if(seed != 0L) "1:1" else NULL
+  smp <- tryCatch(
+    do.call(INLA::inla.posterior.sample,
+            c(list(n = n, result = fit, selection = sel, add.names = TRUE, seed = seed),
+              if(!is.null(nthr)) list(num.threads = nthr))),
+    error = function(e) {
+      .warn(paste0("Implied regional coefficients (nested_shrinkage) not computed: ", conditionMessage(e)))
+      NULL
+    })
+  if(is.null(smp)) return(NULL)
+  lat <- rownames(smp[[1]]$latent)
+  rows <- lapply(vars, function(v) {
+    i_gl <- which(lat == paste0(v, "GL:1"))
+    i_dl <- which(lat == delta_label(v))
+    s_gl <- scale_params_glo[[v]]$sd
+    if(length(i_gl) != 1 || length(i_dl) != 1 || is.null(s_gl) || !is.finite(s_gl) || s_gl <= 0) return(NULL)
+    b <- vapply(smp, function(x) x$latent[i_gl, 1] + x$latent[i_dl, 1], numeric(1)) / s_gl
+    q <- stats::quantile(b, c(0.025, 0.975), names = FALSE)
+    data.frame(coef = paste0(v, "RE_implied"),
+               estimate = round(mean(b), 6),
+               sd = round(stats::sd(b), 6),
+               `2.5%` = round(q[1], 6),
+               `97.5%` = round(q[2], 6),
+               signif = if(q[1] * q[2] > 0) "***" else "",
+               tail_p = 2 * min(mean(b > 0), mean(b < 0)),
+               row.names = NULL,
+               check.names = FALSE)
+  })
+  rows <- rows[!vapply(rows, is.null, logical(1))]
+  if(length(rows) == 0) return(NULL)
+  do.call(rbind, rows)
+}
+
+
+# -----------------------------
+
+
 #' prepare summary
 #' @noRd
-.jmbm_generate_summary <- function(fit, species, fam, lnk, coupling.intercept, coupling.covariates, diag_block, cv_res=NULL, vg=NULL, vr=NULL, scale_params=NULL, scale_params_glo=NULL, scale_params_reg=NULL, has_spatial=FALSE) {
+.jmbm_generate_summary <- function(fit, species, fam, lnk, coupling.intercept, coupling.covariates, diag_block, cv_res=NULL, vg=NULL, vr=NULL, scale_params=NULL, scale_params_glo=NULL, scale_params_reg=NULL, has_spatial=FALSE, seed=0L) {
   
   fmt_val <- function(x, digits = 3) {
     if(is.null(x) || length(x) == 0) return("\u2014")
@@ -1380,7 +1446,16 @@ utils::globalVariables(c(
   if(is.null(tbl_fixed) || !nrow(tbl_fixed)) {
     tbl_fixed <- data.frame(Term = "No significant covariates detected")
   } else {
-    base_vars <- gsub("GL$|RE$", "", tbl_fixed$coef)
+    nested_vars <- intersect(vg, vr)
+    nested_vars <- nested_vars[vapply(nested_vars, function(v) {
+      identical(.resolve_coupling_predictor(v, coupling.covariates, vg, vr), "nested_shrinkage")
+    }, logical(1))]
+    implied_rows <- .nested_implied_rows(fit, nested_vars, scale_params_glo, seed = seed)
+    if(!is.null(implied_rows)) {
+      implied_rows <- implied_rows[, intersect(names(tbl_fixed), names(implied_rows)), drop = FALSE]
+      tbl_fixed <- rbind(tbl_fixed[, names(implied_rows), drop = FALSE], implied_rows)
+    }
+    base_vars <- gsub("GL$|RE$|RE_oh$|RE_implied$|GL_glo_res$|RE_reg_anom$", "", tbl_fixed$coef)
     
     # which coupling?
     tbl_fixed$Coupling <- vapply(base_vars, function(v) {
@@ -1396,7 +1471,7 @@ utils::globalVariables(c(
     tbl_fixed <- tbl_fixed[, cols_order]
 
     is_gl <- grepl("GL$|GL_glo_res$", tbl_fixed$coef)
-    base_n <- gsub("GL$|GL_glo_res$|RE$|RE_oh$|RE_reg_anom$", "", tbl_fixed$coef)
+    base_n <- gsub("GL$|GL_glo_res$|RE$|RE_oh$|RE_implied$|RE_reg_anom$", "", tbl_fixed$coef)
     idx_gl <- which( is_gl)[order(base_n[ is_gl])]
     idx_re <- which(!is_gl)[order(base_n[!is_gl])]
       tbl_fixed <- tbl_fixed[c(idx_gl, idx_re), ]
